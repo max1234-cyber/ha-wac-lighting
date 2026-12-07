@@ -93,34 +93,17 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]])
         return result
 
     async def async_control_fixture(self, address: int, state: dict[str, Any]) -> None:
-        """Control a fixture and publish its returned state without polling the inventory."""
-        try:
-            response = await self.api.control_fixture(address, state)
-            returned_state = response.get("state")
-            if not isinstance(returned_state, dict):
-                fixture = await self.api.read_fixture(address)
-                returned_state = fixture.get("state")
-            if not isinstance(returned_state, dict):
-                raise UpdateFailed(f"WAC API did not return state for fixture {address}")
-        except HomeAssistantError as err:
-            raise UpdateFailed(str(err)) from err
-
-        updated = dict(self.data)
-        fixture = dict(updated.get(address, {}))
-        fixture["state"] = returned_state
-        updated[address] = fixture
-        self.async_set_updated_data(updated)
-
-    async def async_control_fixture(self, address: int, state: dict[str, Any]) -> None:
-        """Control a fixture and update cached state from the write response."""
+        """Control a fixture and publish its resulting state."""
         response = await self.api.control_fixture(address, state)
         returned_state = response.get("state")
         if not isinstance(returned_state, dict):
             fixture = await self.api.read_fixture(address)
-        else:
-            fixture = dict(self.data.get(address, {}))
-            fixture["state"] = returned_state
+            returned_state = fixture.get("state")
+        if not isinstance(returned_state, dict):
+            raise HomeAssistantError(f"WAC API did not return state for fixture {address}")
 
         updated = dict(self.data)
-        updated[address] = fixture
+        current_fixture = dict(updated.get(address, {}))
+        current_fixture["state"] = returned_state
+        updated[address] = current_fixture
         self.async_set_updated_data(updated)
