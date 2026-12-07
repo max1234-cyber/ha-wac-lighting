@@ -4,7 +4,7 @@ A custom Home Assistant integration for WAC Lighting ColorScaping transformers.
 
 ## Current status
 
-**0.3.1 — API diagnostics and RGBW color-temperature support.** The integration discovers compatible transformers through Zeroconf, reads the fixture list and details during setup, and creates one Home Assistant light entity for each supported lighting fixture. It does not poll periodically: reloading the integration rescans the fixture inventory. Light commands update entity state from the state returned by the control response; if that response omits state, the integration reads that individual fixture as a fallback.
+**0.4.0 — WAC lighting group support.** The integration discovers compatible transformers through Zeroconf, reads the fixture list and details during setup, and creates one Home Assistant light entity for each supported lighting fixture and imports user-created WAC lighting groups as light entities. It does not poll periodically: reloading the integration rescans the fixture inventory. Light commands update entity state from the state returned by the control response; if that response omits state, the integration reads that individual fixture as a fallback.
 
 This version has been committed but has not yet been validated with hassfest or tested against the physical transformer. The supplied API documentation is version 1.91 while the example transformer advertises protocol version 2.00.
 
@@ -20,7 +20,7 @@ This version has been committed but has not yet been validated with hassfest or 
 | 14 | Low power decorative light | On/off, brightness, color temperature |
 | 15 | High power decorative light | On/off, brightness, color temperature |
 
-Wall stations, controllers, and fans are not exposed as lights.
+Wall stations, controllers, and fans are not exposed as lights. User-created WAC groups are also exposed as `light` entities with the `mdi:lightbulb-group` icon. Group on/off and brightness commands are sent to the transformer as a single group command. Group state and brightness are derived from the current member fixture states. The built-in All-Default group (address 255) is intentionally excluded.
 
 Fixture addresses are used as stable entity identifiers alongside the transformer MAC address. The entity name comes from the fixture name reported by the transformer.
 
@@ -30,7 +30,9 @@ The integration uses the local HTTP service advertised by Zeroconf:
 
 - POST /fixture with action 5 lists existing fixture addresses.
 - POST /fixture with action 3 and the address array reads fixture state, type, configuration, and details.
-- POST /fixture with action 4 controls an individual light. The returned state is applied to the entity; if omitted, action 3 reads only that fixture.
+- POST /fixture with action 4 controls an individual light.
+- POST /group with action 5 lists lighting groups, and action 3 reads their names and fixture membership.
+- POST /group with action 4 controls a group. The integration then reads the member fixtures to refresh their individual states. The returned state is applied to the entity; if omitted, action 3 reads only that fixture.
 
 It does not invoke action 7 (fixture search), modify fixture names, or configure fixtures. The integration performs its inventory scan during setup/reload; it does not periodically poll. Home Assistant’s integration reload therefore provides the manual rescan path when fixtures are added. For action 4, the API may return the resulting fixture state; that state is published directly. If the response omits its optional `state` field, the integration performs an action 3 read for that fixture only.
 
