@@ -149,6 +149,7 @@ async def test_coordinator_maps_fixture_addresses_and_skips_bad_values(hass):
     coordinator.api.list_fixtures = AsyncMock(
         return_value=[{"addr": "1", "type": 0}, {"addr": "bad"}, {"type": 2}]
     )
+    coordinator.api.list_groups = AsyncMock(return_value=[])
     assert await coordinator._async_update_data() == {1: {"addr": "1", "type": 0}}
 
 
