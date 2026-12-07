@@ -105,7 +105,7 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
     @property
     def color_mode(self) -> ColorMode:
         if not self.is_on:
-            return ColorMode.OFF
+            return None
         current = str(self._state.get("colormode", "")).upper()
         if current == "RGB" and ColorMode.RGB in self._attr_supported_color_modes:
             return ColorMode.RGB
