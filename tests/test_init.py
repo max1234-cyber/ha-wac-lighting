@@ -1,0 +1,63 @@
+"""Home Assistant config-entry setup and unload tests."""
+from __future__ import annotations
+
+from unittest.mock import patch
+
+from aiohttp import ClientError
+from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_restore_state
+
+from custom_components.wac_lighting.const import CONF_FIRMWARE_VERSION, CONF_MAC, DOMAIN
+
+
+async def test_setup_entry_creates_device_and_light(hass: HomeAssistant, aioclient_mock):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="WAC Garden",
+        data={
+            CONF_HOST: "10.1.8.64",
+            CONF_PORT: 80,
+            CONF_MAC: "08:A6:F7:6C:2A:4C",
+            CONF_FIRMWARE_VERSION: "01.04.0196",
+        },
+    )
+    entry.add_to_hass(hass)
+    aioclient_mock.post(
+        "http://10.1.8.64:80/fixture",
+        payload={"result": 0, "addr": [1]},
+    )
+    aioclient_mock.post(
+        "http://10.1.8.64:80/fixture",
+        payload={
+            "result": 0,
+            "fixture": [
+                {
+                    "addr": 1,
+                    "name": "Path lights",
+                    "type": 0,
+                    "state": {"status": True, "level": 5000},
+                }
+            ],
+        },
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert "light.path_lights" in hass.states.async_entity_ids()
+    assert hass.states.get("light.path_lights").state == "on"
+    device = next(iter(hass.helpers.device_registry.async_get(hass).devices.values()))
+    assert device.manufacturer == "WAC Lighting"
+    assert device.model == "ColorScaping Transformer"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert entry.entry_id not in hass.data[DOMAIN]
+
+
+async def test_setup_entry_fails_cleanly_when_transformer_unavailable(hass, aioclient_mock):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_HOST: "10.1.8.64", CONF_PORT: 80, CONF_MAC: "08:A6:F7:6C:2A:4C"},
+    )
+    entry.add_to_hass(hass)
+    aioclient_mock.post("http://10.1.8.64:80/fixture", exc=ClientError("offline"))
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.entry_id not in hass.data.get(DOMAIN, {})
