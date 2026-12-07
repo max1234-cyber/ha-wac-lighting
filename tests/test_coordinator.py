@@ -91,6 +91,24 @@ async def test_list_fixtures_reads_addresses(session):
     ]
 
 
+async def test_list_groups_reads_details_and_excludes_builtin_group(session):
+    session.post.side_effect = [
+        MockResponse({"result": 0, "addr": [255, 10, 11]}),
+        MockResponse({"result": 0, "group": [
+            {"addr": 10, "name": "Front yard", "fixture": [1, 2]},
+            {"addr": 11, "name": "Path", "fixture": [3]},
+        ]}),
+    ]
+    groups = await WACApi(session, "host", 80).list_groups()
+    assert groups == [
+        {"addr": 10, "name": "Front yard", "fixture": [1, 2]},
+        {"addr": 11, "name": "Path", "fixture": [3]},
+    ]
+    assert [call.kwargs["json"] for call in session.post.call_args_list] == [
+        {"action": 5}, {"action": 3, "addr": [10, 11]}
+    ]
+
+
 async def test_list_fixtures_empty_inventory_skips_read(session):
     session.post.return_value = MockResponse({"result": 0, "addr": []})
     assert await WACApi(session, "host", 80).list_fixtures() == []
