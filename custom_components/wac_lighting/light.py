@@ -124,7 +124,18 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
 
     @property
     def color_temp_kelvin(self) -> int | None:
-        return self._valid_kelvin(self._state.get("mixColorTemp"))
+        """Return color temperature from Kelvin or the tunable-white step index."""
+        reported = self._valid_kelvin(self._state.get("mixColorTemp"))
+        if reported is not None:
+            return reported
+        step = self._state.get("colorTempLevel")
+        if self._fixture_type in TUNABLE_WHITE_TYPES and step is not None:
+            try:
+                step_index = max(1, min(7, int(step)))
+            except (TypeError, ValueError):
+                return None
+            return round(self._min_kelvin + (step_index - 1) * (self._max_kelvin - self._min_kelvin) / 6)
+        return None
 
     async def _async_control(self, state: dict[str, Any]) -> None:
         await self.coordinator.api.control_fixture(self._address, state)
@@ -138,7 +149,13 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
             red, green, blue = kwargs[ATTR_RGB_COLOR]
             state.update({"red": red, "green": green, "blue": blue})
         if ATTR_COLOR_TEMP_KELVIN in kwargs and ColorMode.COLOR_TEMP in self._attr_supported_color_modes:
-            state["mixColorTemp"] = kwargs[ATTR_COLOR_TEMP_KELVIN]
+            requested_kelvin = kwargs[ATTR_COLOR_TEMP_KELVIN]
+            if self._fixture_type in TUNABLE_WHITE_TYPES:
+                step = round(1 + 6 * (requested_kelvin - self._min_kelvin) / (self._max_kelvin - self._min_kelvin))
+                state["colorTempLevel"] = max(1, min(7, step))
+            else:
+                # RGBW fixtures document mixColorTemp directly in Kelvin.
+                state["mixColorTemp"] = requested_kelvin
         await self._async_control(state)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
