@@ -34,7 +34,7 @@ The integration uses the local HTTP service advertised by Zeroconf:
 
 It does not invoke action 7 (fixture search), modify fixture names, or configure fixtures.
 
-Brightness uses the WAC 0–10000 scale and is translated to Home Assistant's 0–255 scale. RGB channels use 0–255 values. Tunable-white color temperature uses the reported mixColorTemp value.
+Brightness uses the WAC 0–10000 scale and is translated to Home Assistant's 0–255 scale. RGB channels use 0–255 values. Tunable-white fixtures use the WAC seven-step colorTempLevel control, mapped across the reported Kelvin range (or a 2000–6500 K fallback when the transformer omits optional limits). RGBW fixtures use mixColorTemp in Kelvin.
 
 ## Discovery
 
