@@ -19,11 +19,20 @@ class WACApi:
 
     async def post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Send a JSON request to the transformer."""
+        url = f"{self._url}{path}"
+        _LOGGER.debug("WAC API request: POST %s payload=%s", url, payload)
         try:
-            async with self._session.post(f"{self._url}{path}", json=payload, timeout=ClientTimeout(total=10)) as response:
+            async with self._session.post(url, json=payload, timeout=ClientTimeout(total=10)) as response:
                 response.raise_for_status()
                 data = await response.json(content_type=None)
+                _LOGGER.debug(
+                    "WAC API response: POST %s HTTP %s body=%s",
+                    url,
+                    response.status,
+                    data,
+                )
         except (ClientError, asyncio.TimeoutError, ValueError) as err:
+            _LOGGER.debug("WAC API transport/JSON error: POST %s: %s", url, err)
             raise HomeAssistantError(f"WAC API request failed: {err}") from err
         if not isinstance(data, dict):
             raise HomeAssistantError("WAC API returned an invalid response")
