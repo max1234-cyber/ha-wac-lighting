@@ -152,6 +152,29 @@ async def test_manual_flow_validates_connection_and_creates_entry(hass):
     set_unique_id.assert_awaited_once_with("08:A6:F7:6C:2A:4C")
 
 
+async def test_manual_flow_allows_missing_mac(hass):
+    from unittest.mock import AsyncMock
+
+    from homeassistant.const import CONF_HOST, CONF_PORT
+
+    from custom_components.wac_lighting.coordinator import WACApi
+
+    flow = WACLightingConfigFlow()
+    flow.hass = hass
+    with patch.object(
+        WACApi, "post", new=AsyncMock(return_value={"result": 0, "addr": [1]})
+    ), patch.object(flow, "async_set_unique_id") as set_unique_id, patch.object(
+        flow, "_abort_if_unique_id_configured"
+    ):
+        result = await flow.async_step_user(
+            {CONF_HOST: "wac-transformer.local", CONF_PORT: 8080}
+        )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert CONF_MAC not in result["data"]
+    set_unique_id.assert_awaited_once_with("manual-wac-transformer.local-8080")
+
+
 async def test_manual_flow_rejects_invalid_mac(hass):
     from homeassistant.const import CONF_HOST, CONF_PORT
 
