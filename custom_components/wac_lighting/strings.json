@@ -12,11 +12,11 @@
     },
     "step": {
       "user": {
-        "description": "Enter the transformer's network address and MAC address. The integration will test the WAC API before adding it.",
+        "description": "Enter the transformer's IP address or hostname and port. A MAC address is optional; if omitted, the network address is used as the device identifier. The integration will test the WAC API before adding it.",
         "data": {
           "host": "IP address or hostname",
           "port": "Port",
-          "mac": "MAC address"
+          "mac": "MAC address (optional)"
         },
         "title": "Add WAC ColorScaping transformer"
       },
