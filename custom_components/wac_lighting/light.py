@@ -26,14 +26,28 @@ DEFAULT_MAX_KELVIN = 6500
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     """Create one HA light for every supported WAC light fixture."""
     coordinator: WACDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
-    entities = []
-    for address, fixture in coordinator.data.items():
-        fixture_type = fixture.get("type")
-        if fixture_type not in SUPPORTED_LIGHT_TYPES:
-            _LOGGER.debug("Skipping WAC fixture %s with non-light or unsupported type %s", address, fixture_type)
-            continue
-        entities.append(WACFixtureLight(coordinator, entry, address, fixture))
-    async_add_entities(entities)
+    known_addresses: set[int] = set()
+
+    def add_new_fixtures() -> None:
+        """Add entities for fixtures discovered during later refreshes."""
+        new_entities = []
+        for address, fixture in coordinator.data.items():
+            if address in known_addresses:
+                continue
+            known_addresses.add(address)
+            if fixture.get("type") not in SUPPORTED_LIGHT_TYPES:
+                _LOGGER.debug(
+                    "Skipping WAC fixture %s with non-light or unsupported type %s",
+                    address,
+                    fixture.get("type"),
+                )
+                continue
+            new_entities.append(WACFixtureLight(coordinator, entry, address, fixture))
+        if new_entities:
+            async_add_entities(new_entities)
+
+    add_new_fixtures()
+    coordinator.async_add_listener(add_new_fixtures)
 
 class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
     """A WAC light fixture exposed as a Home Assistant light."""
@@ -89,7 +103,11 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
 
     @property
     def available(self) -> bool:
-        return super().available and self._state.get("online", True) is not False
+        return (
+            super().available
+            and self._address in self.coordinator.data
+            and self._state.get("online", True) is not False
+        )
 
     @property
     def is_on(self) -> bool | None:
