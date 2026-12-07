@@ -47,7 +47,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             async_add_entities(new_entities)
 
     add_new_fixtures()
-    coordinator.async_add_listener(add_new_fixtures)
+    entry.async_on_unload(coordinator.async_add_listener(add_new_fixtures))
 
 class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
     """A WAC light fixture exposed as a Home Assistant light."""
