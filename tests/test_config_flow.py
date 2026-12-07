@@ -121,3 +121,68 @@ async def test_confirm_creates_config_entry(hass):
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Garden"
     assert result["data"] == flow._discovered
+
+
+async def test_manual_flow_validates_connection_and_creates_entry(hass):
+    from unittest.mock import AsyncMock
+
+    from homeassistant.const import CONF_HOST, CONF_PORT
+
+    from custom_components.wac_lighting.coordinator import WACApi
+
+    flow = WACLightingConfigFlow()
+    flow.hass = hass
+    with patch.object(
+        WACApi, "post", new=AsyncMock(return_value={"result": 0, "addr": [1, 2]})
+    ), patch.object(flow, "async_set_unique_id") as set_unique_id, patch.object(
+        flow, "_abort_if_unique_id_configured"
+    ):
+        result = await flow.async_step_user(
+            {
+                CONF_HOST: "10.1.8.64",
+                CONF_PORT: 80,
+                CONF_MAC: "08-a6-f7-6c-2a-4c",
+            }
+        )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_HOST] == "10.1.8.64"
+    assert result["data"][CONF_PORT] == 80
+    assert result["data"][CONF_MAC] == "08:A6:F7:6C:2A:4C"
+    set_unique_id.assert_awaited_once_with("08:A6:F7:6C:2A:4C")
+
+
+async def test_manual_flow_rejects_invalid_mac(hass):
+    from homeassistant.const import CONF_HOST, CONF_PORT
+
+    flow = WACLightingConfigFlow()
+    flow.hass = hass
+    result = await flow.async_step_user(
+        {CONF_HOST: "10.1.8.64", CONF_PORT: 80, CONF_MAC: "not-a-mac"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"][CONF_MAC] == "invalid_mac"
+
+
+async def test_manual_flow_reports_connection_failure(hass):
+    from unittest.mock import AsyncMock
+
+    from homeassistant.const import CONF_HOST, CONF_PORT
+    from homeassistant.exceptions import HomeAssistantError
+
+    from custom_components.wac_lighting.coordinator import WACApi
+
+    flow = WACLightingConfigFlow()
+    flow.hass = hass
+    with patch.object(
+        WACApi, "post", new=AsyncMock(side_effect=HomeAssistantError("offline"))
+    ):
+        result = await flow.async_step_user(
+            {
+                CONF_HOST: "10.1.8.64",
+                CONF_PORT: 80,
+                CONF_MAC: "08:A6:F7:6C:2A:4C",
+            }
+        )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"]["base"] == "cannot_connect"
