@@ -163,6 +163,20 @@ async def test_coordinator_wraps_update_errors(hass):
         await coordinator._async_update_data()
 
 
+async def test_group_control_refreshes_member_fixture_states(hass):
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_HOST: "host", CONF_PORT: 80, CONF_MAC: "mac"})
+    coordinator = WACDataUpdateCoordinator(hass, entry)
+    coordinator.data = {1: {"addr": 1, "state": {"status": False}}}
+    coordinator.groups = {9: {"addr": 9, "fixture": [1]}}
+    coordinator.api.control_group = AsyncMock()
+    coordinator.api.read_fixtures = AsyncMock(return_value=[{"addr": 1, "state": {"status": True}}])
+    coordinator.async_set_updated_data = MagicMock()
+    await coordinator.async_control_group(9, {"status": True})
+    coordinator.api.control_group.assert_awaited_once_with(9, {"status": True})
+    coordinator.api.read_fixtures.assert_awaited_once_with([1])
+    coordinator.async_set_updated_data.assert_called_once_with({1: {"addr": 1, "state": {"status": True}}})
+
+
 async def test_control_uses_state_from_action_four_response(hass):
     entry = MockConfigEntry(domain=DOMAIN, data={CONF_HOST: "host", CONF_PORT: 80, CONF_MAC: "mac"})
     coordinator = WACDataUpdateCoordinator(hass, entry)
