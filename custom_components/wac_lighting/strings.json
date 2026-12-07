@@ -6,7 +6,20 @@
       "no_options": "There are no configurable options yet.",
       "not_supported": "The discovered service is not a supported WAC Lighting device."
     },
+    "error": {
+      "cannot_connect": "Could not connect to a WAC transformer at this address. Check the IP address, port, network access, and that the WAC API is responding.",
+      "invalid_mac": "Enter a valid 12-digit MAC address."
+    },
     "step": {
+      "user": {
+        "description": "Enter the transformer's network address and MAC address. The integration will test the WAC API before adding it.",
+        "data": {
+          "host": "IP address or hostname",
+          "port": "Port",
+          "mac": "MAC address"
+        },
+        "title": "Add WAC ColorScaping transformer"
+      },
       "confirm": {
         "description": "Add the WAC ColorScaping transformer **{name}** at **{host}**? MAC address: **{mac}**.",
         "title": "Discovered WAC ColorScaping transformer"
