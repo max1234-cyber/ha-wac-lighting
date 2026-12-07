@@ -1,6 +1,7 @@
 """Constants for the WAC Lighting integration."""
 
 DOMAIN = "wac_lighting"
+CONF_HOST = "host"
 MANUFACTURER = "WAC Lighting"
 MODEL = "ColorScaping Transformer"
 EXPECTED_PROTOCOL = "com.waclighting.strut"
