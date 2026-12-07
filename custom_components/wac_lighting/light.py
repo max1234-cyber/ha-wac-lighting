@@ -213,7 +213,6 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
     _attr_has_entity_name = True
     _attr_name = None
     _attr_icon = "mdi:lightbulb-group"
-    _attr_supported_color_modes = {ColorMode.BRIGHTNESS}
 
     def __init__(
         self,
@@ -232,24 +231,61 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
             "identifiers": {(DOMAIN, entry.data[CONF_MAC])},
         }
 
+        member_fixtures = [
+            coordinator.data[member]
+            for member in members
+            if member in coordinator.data
+        ]
+        member_types = {fixture.get("type") for fixture in member_fixtures}
+        modes = {ColorMode.BRIGHTNESS}
+        if member_types & (TUNABLE_WHITE_TYPES | {TYPE_RGBW}):
+            modes.add(ColorMode.COLOR_TEMP)
+        if TYPE_RGBW in member_types:
+            modes.add(ColorMode.RGB)
+        self._attr_supported_color_modes = modes
+
+        if ColorMode.COLOR_TEMP in modes:
+            kelvin_ranges = [
+                self._fixture_kelvin_range(fixture)
+                for fixture in member_fixtures
+                if fixture.get("type") in TUNABLE_WHITE_TYPES | {TYPE_RGBW}
+            ]
+            self._attr_min_color_temp_kelvin = min(item[0] for item in kelvin_ranges)
+            self._attr_max_color_temp_kelvin = max(item[1] for item in kelvin_ranges)
+
+    @staticmethod
+    def _fixture_kelvin_range(fixture: dict[str, Any]) -> tuple[int, int]:
+        """Return a fixture's usable color-temperature range."""
+        detail = fixture.get("detail") or {}
+        fixture_type = fixture.get("type")
+        default_min = DEFAULT_RGBW_MIN_KELVIN if fixture_type == TYPE_RGBW else DEFAULT_MIN_KELVIN
+        minimum = WACFixtureLight._valid_kelvin(detail.get("minColorTemp")) or default_min
+        maximum = WACFixtureLight._valid_kelvin(detail.get("maxColorTemp")) or DEFAULT_MAX_KELVIN
+        if minimum >= maximum:
+            return default_min, DEFAULT_MAX_KELVIN
+        return minimum, maximum
+
     @property
     def name(self) -> str:
         return self._group_name
 
     @property
-    def _member_states(self) -> list[dict[str, Any]]:
+    def _member_fixtures(self) -> list[dict[str, Any]]:
         return [
-            self.coordinator.data[address].get("state") or {}
+            self.coordinator.data[address]
             for address in self._members
             if address in self.coordinator.data
         ]
 
     @property
+    def _member_states(self) -> list[dict[str, Any]]:
+        return [fixture.get("state") or {} for fixture in self._member_fixtures]
+
+    @property
     def available(self) -> bool:
         return super().available and any(
-            self.coordinator.data.get(address, {}).get("state", {}).get("online", True) is not False
-            for address in self._members
-            if address in self.coordinator.data
+            fixture.get("state", {}).get("online", True) is not False
+            for fixture in self._member_fixtures
         )
 
     @property
@@ -267,10 +303,97 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
             return None
         return round(sum(levels) / len(levels) * 255 / 10000)
 
+    @property
+    def color_mode(self) -> ColorMode:
+        if not self.is_on:
+            return ColorMode.BRIGHTNESS
+        current_modes = {
+            str(state.get("colormode", "")).upper()
+            for state in self._member_states
+        }
+        if "RGB" in current_modes and ColorMode.RGB in self._attr_supported_color_modes:
+            return ColorMode.RGB
+        if "CCT" in current_modes and ColorMode.COLOR_TEMP in self._attr_supported_color_modes:
+            return ColorMode.COLOR_TEMP
+        return ColorMode.BRIGHTNESS
+
+    @property
+    def rgb_color(self) -> tuple[int, int, int] | None:
+        colors = []
+        for fixture in self._member_fixtures:
+            if fixture.get("type") != TYPE_RGBW:
+                continue
+            state = fixture.get("state") or {}
+            if not state.get("status") or str(state.get("colormode", "")).upper() != "RGB":
+                continue
+            try:
+                colors.append(tuple(max(0, min(255, int(state[key]))) for key in ("red", "green", "blue")))
+            except (KeyError, TypeError, ValueError):
+                continue
+        if not colors:
+            return None
+        return tuple(round(sum(color[index] for color in colors) / len(colors)) for index in range(3))
+
+    @property
+    def color_temp_kelvin(self) -> int | None:
+        temperatures = []
+        for fixture in self._member_fixtures:
+            fixture_type = fixture.get("type")
+            if fixture_type not in TUNABLE_WHITE_TYPES | {TYPE_RGBW}:
+                continue
+            state = fixture.get("state") or {}
+            if not state.get("status") or str(state.get("colormode", "")).upper() != "CCT":
+                continue
+            reported = WACFixtureLight._valid_kelvin(state.get("mixColorTemp"))
+            if reported is not None:
+                temperatures.append(reported)
+                continue
+            step = state.get("colorTempLevel")
+            if fixture_type in TUNABLE_WHITE_TYPES and step is not None:
+                minimum, maximum = self._fixture_kelvin_range(fixture)
+                try:
+                    step_index = max(1, min(7, int(step)))
+                except (TypeError, ValueError):
+                    continue
+                temperatures.append(round(minimum + (step_index - 1) * (maximum - minimum) / 6))
+        if not temperatures:
+            return None
+        return round(sum(temperatures) / len(temperatures))
+
     async def async_turn_on(self, **kwargs: Any) -> None:
         state: dict[str, Any] = {"status": True}
         if ATTR_BRIGHTNESS in kwargs:
             state["level"] = round(kwargs[ATTR_BRIGHTNESS] * 10000 / 255)
+        if ATTR_RGB_COLOR in kwargs and ColorMode.RGB in self._attr_supported_color_modes:
+            red, green, blue = kwargs[ATTR_RGB_COLOR]
+            state.update({"red": red, "green": green, "blue": blue, "requestedMode": 2})
+        if ATTR_COLOR_TEMP_KELVIN in kwargs and ColorMode.COLOR_TEMP in self._attr_supported_color_modes:
+            requested_kelvin = kwargs[ATTR_COLOR_TEMP_KELVIN]
+            # The group API accepts the union of member control fields. Send both
+            # tunable-white's step and RGBW's white/mixColorTemp representation
+            # when the group contains both fixture families.
+            tunable_members = [
+                fixture for fixture in self._member_fixtures
+                if fixture.get("type") in TUNABLE_WHITE_TYPES
+            ]
+            rgbw_members = [
+                fixture for fixture in self._member_fixtures
+                if fixture.get("type") == TYPE_RGBW
+            ]
+            if tunable_members:
+                ranges = [self._fixture_kelvin_range(fixture) for fixture in tunable_members]
+                minimum = min(item[0] for item in ranges)
+                maximum = max(item[1] for item in ranges)
+                step = round(1 + 6 * (requested_kelvin - minimum) / (maximum - minimum))
+                state["colorTempLevel"] = max(1, min(7, step))
+            if rgbw_members:
+                state.update({
+                    "red": 255,
+                    "green": 255,
+                    "blue": 255,
+                    "mixColorTemp": requested_kelvin,
+                    "requestedMode": 1,
+                })
         await self.coordinator.async_control_group(self._address, state)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
