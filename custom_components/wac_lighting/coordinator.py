@@ -110,3 +110,17 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]])
         fixture["state"] = returned_state
         updated[address] = fixture
         self.async_set_updated_data(updated)
+
+    async def async_control_fixture(self, address: int, state: dict[str, Any]) -> None:
+        """Control a fixture and update cached state from the write response."""
+        response = await self.api.control_fixture(address, state)
+        returned_state = response.get("state")
+        if not isinstance(returned_state, dict):
+            fixture = await self.api.read_fixture(address)
+        else:
+            fixture = dict(self.data.get(address, {}))
+            fixture["state"] = returned_state
+
+        updated = dict(self.data)
+        updated[address] = fixture
+        self.async_set_updated_data(updated)
