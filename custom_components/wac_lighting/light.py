@@ -78,8 +78,9 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         self._address = address
         self._fixture_type = int(fixture["type"])
         self._fixture_name = str(fixture.get("name") or f"Fixture {address}")
-        self._attr_unique_id = f"{entry.data[CONF_MAC]}_{address}"
-        self._attr_device_info = {"identifiers": {(DOMAIN, entry.data[CONF_MAC])}, "name": entry.title, "manufacturer": "WAC Lighting", "model": "ColorScaping Transformer"}
+        device_identifier = entry.data.get(CONF_MAC) or f"manual-{entry.data['host'].casefold()}-{entry.data['port']}"
+        self._attr_unique_id = f"{device_identifier}_{address}"
+        self._attr_device_info = {"identifiers": {(DOMAIN, device_identifier)}, "name": entry.title, "manufacturer": "WAC Lighting", "model": "ColorScaping Transformer"}
         detail = fixture.get("detail") or {}
         reported_min = self._valid_kelvin(detail.get("minColorTemp"))
         reported_max = self._valid_kelvin(detail.get("maxColorTemp"))
@@ -226,9 +227,10 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         self._address = address
         self._group_name = str(group.get("name") or f"Lighting group {address}")
         self._members = members
-        self._attr_unique_id = f"{entry.data[CONF_MAC]}_group_{address}"
+        device_identifier = entry.data.get(CONF_MAC) or f"manual-{entry.data['host'].casefold()}-{entry.data['port']}"
+        self._attr_unique_id = f"{device_identifier}_group_{address}"
         self._attr_device_info = {
-            "identifiers": {(DOMAIN, entry.data[CONF_MAC])},
+            "identifiers": {(DOMAIN, device_identifier)},
         }
 
         member_fixtures = [
