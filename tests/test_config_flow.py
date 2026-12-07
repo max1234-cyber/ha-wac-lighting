@@ -60,7 +60,6 @@ def test_device_name(service_name, expected):
 async def test_zeroconf_flow_shows_confirmation(hass):
     flow = WACLightingConfigFlow()
     flow.hass = hass
-    flow.context = {}
     discovery = type(
         "Discovery",
         (),
