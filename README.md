@@ -20,7 +20,7 @@ This version has been committed but has not yet been validated with hassfest or 
 | 14 | Low power decorative light | On/off, brightness, color temperature |
 | 15 | High power decorative light | On/off, brightness, color temperature |
 
-Wall stations, controllers, and fans are not exposed as lights. User-created WAC groups are also exposed as `light` entities with the `mdi:lightbulb-group` icon. Group on/off and brightness commands are sent to the transformer as a single group command. Group state and brightness are derived from the current member fixture states. The built-in All-Default group (address 255) is intentionally excluded.
+Wall stations, controllers, and fans are not exposed as lights. User-created WAC groups are also exposed as `light` entities with the `mdi:lightbulb-group` icon. Group on/off, brightness, and supported color commands are sent to the transformer as a single group command. The group exposes the union of member capabilities: CCT when any member is tunable-white or RGBW, and RGB when any member is RGBW. Mixed CCT groups send the applicable tunable-white and RGBW control fields together. Group brightness, current color mode, RGB color, and color temperature are derived from member fixture states; aggregate color values are averages of the relevant members. The built-in All-Default group (address 255) is intentionally excluded.
 
 Fixture addresses are used as stable entity identifiers alongside the transformer MAC address. The entity name comes from the fixture name reported by the transformer.
 
@@ -32,7 +32,7 @@ The integration uses the local HTTP service advertised by Zeroconf:
 - POST /fixture with action 3 and the address array reads fixture state, type, configuration, and details.
 - POST /fixture with action 4 controls an individual light.
 - POST /group with action 5 lists lighting groups, and action 3 reads their names and fixture membership.
-- POST /group with action 4 controls a group. The integration then reads the member fixtures to refresh their individual states. The returned state is applied to the entity; if omitted, action 3 reads only that fixture.
+- POST /group with action 4 controls a group. The integration then reads the member fixtures to refresh their individual states. The supplied API specification documents only action/result in the group-control response (unlike fixture control, whose response may include state); debug logging retains the complete actual response so the transformer's behavior can be checked during testing. The returned state is applied to the entity; if omitted, action 3 reads only that fixture.
 
 It does not invoke action 7 (fixture search), modify fixture names, or configure fixtures. The integration performs its inventory scan during setup/reload; it does not periodically poll. Home Assistant’s integration reload therefore provides the manual rescan path when fixtures are added. For action 4, the API may return the resulting fixture state; that state is published directly. If the response omits its optional `state` field, the integration performs an action 3 read for that fixture only.
 
