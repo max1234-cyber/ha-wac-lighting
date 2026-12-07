@@ -8,8 +8,6 @@ from typing import Any
 from homeassistant import config_entries
 from homeassistant.components.zeroconf import ZeroconfServiceInfo
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
-from homeassistant.core import callback
-
 from .const import (
     CONF_FIRMWARE_VERSION,
     CONF_MAC,
