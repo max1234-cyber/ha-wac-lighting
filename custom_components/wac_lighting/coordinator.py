@@ -76,9 +76,9 @@ class WACApi:
             return [{"addr": response["addr"], "name": response.get("name"), "fixture": response.get("fixture", [])}]
         raise HomeAssistantError("WAC group read did not contain group details")
 
-    async def control_group(self, address: int, state: dict[str, Any]) -> None:
-        """Control all fixtures in a WAC group."""
-        await self.post("/group", {"action": 4, "addr": address, "state": state})
+    async def control_group(self, address: int, state: dict[str, Any]) -> dict[str, Any]:
+        """Control all fixtures in a WAC group and return the raw response."""
+        return await self.post("/group", {"action": 4, "addr": address, "state": state})
 
     async def read_fixtures(self, addresses: list[int]) -> list[dict[str, Any]]:
         """Read multiple fixture states."""
