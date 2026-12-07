@@ -113,6 +113,34 @@ async def test_zeroconf_rejects_invalid_mac(hass):
     assert result["reason"] == "invalid_mac"
 
 
+async def test_zeroconf_allows_missing_mac(hass):
+    flow = WACLightingConfigFlow()
+    flow.hass = hass
+    discovery = type(
+        "Discovery",
+        (),
+        {
+            "properties": {"protocol": "com.waclighting.strut"},
+            "ip_address": "192.0.2.25",
+            "port": 8080,
+            "name": "WAC_Transformer._easylink._tcp.local.",
+        },
+    )()
+    with patch.object(flow, "async_set_unique_id") as set_unique_id, patch.object(
+        flow, "_abort_if_unique_id_configured"
+    ):
+        result = await flow.async_step_zeroconf(discovery)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "confirm"
+    assert flow._discovered[CONF_HOST] == "192.0.2.25"
+    assert flow._discovered[CONF_PORT] == 8080
+    assert CONF_MAC not in flow._discovered
+    set_unique_id.assert_awaited_once_with(
+        "zeroconf-wac_transformer._easylink._tcp.local."
+    )
+
+
 async def test_confirm_creates_config_entry(hass):
     flow = WACLightingConfigFlow()
     flow.hass = hass
