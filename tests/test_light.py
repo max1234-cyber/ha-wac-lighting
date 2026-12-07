@@ -129,6 +129,30 @@ def test_tunable_white_step_to_kelvin(entry, coordinator, step, expected):
     assert entity.color_temp_kelvin == expected
 
 
+def test_group_light_aggregates_state_and_has_group_icon(entry, coordinator):
+    from custom_components.wac_lighting.light import WACGroupLight
+
+    coordinator.data = {
+        1: {"state": {"status": True, "level": 5000}},
+        2: {"state": {"status": False, "level": 10000}},
+    }
+    entity = WACGroupLight(
+        coordinator, entry, 9, {"addr": 9, "name": "Front yard", "fixture": [1, 2]}, [1, 2]
+    )
+    assert entity.name == "Front yard"
+    assert entity.icon == "mdi:lightbulb-group"
+    assert entity.is_on is True
+    assert entity.brightness == 191
+
+
+async def test_group_light_turn_on_controls_group(entry, coordinator):
+    from custom_components.wac_lighting.light import WACGroupLight
+
+    entity = WACGroupLight(coordinator, entry, 9, {"addr": 9, "name": "Front yard"}, [1])
+    await entity.async_turn_on(**{ATTR_BRIGHTNESS: 128})
+    coordinator.async_control_group.assert_awaited_once_with(9, {"status": True, "level": 5020})
+
+
 async def test_turn_on_translates_brightness(entry, coordinator):
     entity = WACFixtureLight(coordinator, entry, 1, {"addr": 1, "type": 0})
     await entity.async_turn_on(**{ATTR_BRIGHTNESS: 128})
