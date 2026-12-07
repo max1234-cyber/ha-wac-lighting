@@ -2,6 +2,8 @@
 
 A custom Home Assistant integration for WAC Lighting ColorScaping transformers.
 
+> **Unofficial project:** This repository is independently developed and is not affiliated with, endorsed by, sponsored by, or otherwise associated with WAC Lighting or WAC Group. WAC Lighting and related names and marks are the property of their respective owners.
+
 ## Current status
 
 **0.4.0 — WAC lighting group support.** The integration discovers compatible transformers through Zeroconf, reads the fixture list and details during setup, and creates one Home Assistant light entity for each supported lighting fixture and imports user-created WAC lighting groups as light entities. It does not poll periodically: reloading the integration rescans the fixture inventory. Light commands update entity state from the state returned by the control response; if that response omits state, the integration reads that individual fixture as a fallback.
