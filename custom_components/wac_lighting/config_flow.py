@@ -46,12 +46,14 @@ def _normalise_mac(value: str) -> str | None:
     return ":".join(compact[index : index + 2] for index in range(0, 12, 2)).upper()
 
 
-def _device_name(service_name: str, mac: str) -> str:
+def _device_name(service_name: str, mac: str | None = None) -> str:
     """Create a readable name from the advertised service instance."""
     name = service_name.removesuffix("._easylink._tcp.local.")
     name = name.removesuffix("._easylink._tcp")
     name = name.removesuffix(".local.")
-    return name or f"WAC ColorScaping {mac[-5:].replace(':', '')}"
+    if name:
+        return name
+    return f"WAC ColorScaping {mac[-5:].replace(':', '')}" if mac else "WAC ColorScaping Transformer"
 
 
 class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -144,18 +146,23 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 properties,
             )
             return self.async_abort(reason="not_supported")
-        mac = _normalise_mac(properties.get("mac", ""))
-        if mac is None:
+        advertised_mac = properties.get("mac", "")
+        mac = _normalise_mac(advertised_mac) if advertised_mac else None
+        if advertised_mac and mac is None:
             _LOGGER.warning(
-                "Ignoring WAC Zeroconf service %s at %s:%s: invalid or missing MAC; "
+                "Ignoring WAC Zeroconf service %s at %s:%s: invalid MAC %r; "
                 "TXT properties=%s",
                 discovery_info.name,
                 discovery_info.ip_address,
                 discovery_info.port,
+                advertised_mac,
                 properties,
             )
             return self.async_abort(reason="invalid_mac")
-        await self.async_set_unique_id(mac)
+        # The MAC is preferred, but some service advertisements may omit it.
+        # In that case the Zeroconf service instance is the fallback unique ID.
+        unique_id = mac or f"zeroconf-{discovery_info.name.casefold()}"
+        await self.async_set_unique_id(unique_id)
         self._abort_if_unique_id_configured(
             updates={
                 CONF_HOST: str(discovery_info.ip_address),
@@ -168,11 +175,12 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             CONF_HOST: str(discovery_info.ip_address),
             CONF_PORT: discovery_info.port or DEFAULT_PORT,
             CONF_NAME: _device_name(discovery_info.name, mac),
-            CONF_MAC: mac,
             CONF_PROTOCOL: protocol,
             CONF_PROTOCOL_VERSION: properties.get("protocol ver", ""),
             CONF_FIRMWARE_VERSION: properties.get("firmware ver", ""),
         }
+        if mac:
+            self._discovered[CONF_MAC] = mac
         self.context["title_placeholders"] = {"name": self._discovered[CONF_NAME]}
         _LOGGER.info(
             "Discovered WAC ColorScaping transformer %s at %s:%s (MAC %s)",
@@ -196,6 +204,6 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             description_placeholders={
                 "name": self._discovered[CONF_NAME],
                 "host": self._discovered[CONF_HOST],
-                "mac": self._discovered[CONF_MAC],
+                "mac": self._discovered.get(CONF_MAC, "not advertised"),
             },
         )
