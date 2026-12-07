@@ -22,8 +22,18 @@ class WACApi:
         url = f"{self._url}{path}"
         _LOGGER.debug("WAC API request: POST %s payload=%s", url, payload)
         try:
-            async with self._session.post(url, json=payload, timeout=ClientTimeout(total=10)) as response:
-                response.raise_for_status()
+            async with self._session.post(
+                url, json=payload, timeout=ClientTimeout(total=10)
+            ) as response:
+                if response.status >= 400:
+                    body = await response.text()
+                    _LOGGER.error(
+                        "WAC API HTTP error: POST %s returned HTTP %s; body=%s",
+                        url,
+                        response.status,
+                        body,
+                    )
+                    response.raise_for_status()
                 data = await response.json(content_type=None)
                 _LOGGER.debug(
                     "WAC API response: POST %s HTTP %s body=%s",
@@ -31,14 +41,33 @@ class WACApi:
                     response.status,
                     data,
                 )
-        except (ClientError, asyncio.TimeoutError, ValueError) as err:
-            _LOGGER.debug("WAC API transport/JSON error: POST %s: %s", url, err)
+        except asyncio.TimeoutError as err:
+            _LOGGER.error("WAC API request timed out: POST %s: %s", url, err)
+            raise HomeAssistantError("WAC API request timed out") from err
+        except ClientError as err:
+            _LOGGER.error("WAC API connection/HTTP error: POST %s: %s", url, err)
             raise HomeAssistantError(f"WAC API request failed: {err}") from err
+        except ValueError as err:
+            _LOGGER.error("WAC API returned invalid JSON: POST %s: %s", url, err)
+            raise HomeAssistantError(f"WAC API returned invalid JSON: {err}") from err
+
         if not isinstance(data, dict):
+            _LOGGER.error("WAC API returned a non-object response: POST %s body=%s", url, data)
             raise HomeAssistantError("WAC API returned an invalid response")
+
         result = data.get("result")
         if result not in (0, "0", "STRUT_SUCCESS", "SUCCESS"):
-            raise HomeAssistantError(f"WAC API action {payload.get('action')} failed: {result if result is not None else 'missing result'}")
+            _LOGGER.error(
+                "WAC API action %s failed: POST %s returned result=%s; response=%s",
+                payload.get("action"),
+                url,
+                result if result is not None else "missing result",
+                data,
+            )
+            raise HomeAssistantError(
+                f"WAC API action {payload.get('action')} failed: "
+                f"{result if result is not None else 'missing result'}"
+            )
         return data
 
     async def list_fixtures(self) -> list[dict[str, Any]]:
