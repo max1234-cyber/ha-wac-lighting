@@ -46,7 +46,7 @@ async def test_setup_entry_creates_device_and_light(hass: HomeAssistant, aioclie
     await hass.async_block_till_done()
     assert "light.path_lights" in hass.states.async_entity_ids()
     assert hass.states.get("light.path_lights").state == "on"
-    device = next(iter(hass.helpers.device_registry.async_get(hass).devices.values()))
+    device = next(iter(dr.async_get(hass).devices.values()))
     assert device.manufacturer == "WAC Lighting"
     assert device.model == "ColorScaping Transformer"
     assert await hass.config_entries.async_unload(entry.entry_id)
