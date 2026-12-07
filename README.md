@@ -30,7 +30,7 @@ The integration uses the local HTTP service advertised by Zeroconf:
 
 - POST /fixture with action 5 lists existing fixture addresses.
 - POST /fixture with action 3 and the address array reads fixture state, type, configuration, and details.
-- POST /fixture with action 4 controls an individual light.
+- POST /fixture with action 4 controls an individual light. The returned state is applied to the entity; if omitted, action 3 reads only that fixture.
 
 It does not invoke action 7 (fixture search), modify fixture names, or configure fixtures. The integration performs its inventory scan during setup/reload; it does not periodically poll. Home Assistant’s integration reload therefore provides the manual rescan path when fixtures are added. For action 4, the API may return the resulting fixture state; that state is published directly. If the response omits its optional `state` field, the integration performs an action 3 read for that fixture only.
 
