@@ -28,8 +28,9 @@ class WACApi:
             raise HomeAssistantError(f"WAC API request failed: {err}") from err
         if not isinstance(data, dict):
             raise HomeAssistantError("WAC API returned an invalid response")
-        if data.get("result") != 0:
-            raise HomeAssistantError(f"WAC API action {payload.get('action')} failed: {data.get('result', 'missing result')}")
+        result = data.get("result")
+        if result not in (0, "0", "STRUT_SUCCESS", "SUCCESS"):
+            raise HomeAssistantError(f"WAC API action {payload.get('action')} failed: {result if result is not None else 'missing result'}")
         return data
 
     async def list_fixtures(self) -> list[dict[str, Any]]:
