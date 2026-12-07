@@ -5,8 +5,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-import voluptuous as vol
-
 from homeassistant import config_entries
 from homeassistant.components.zeroconf import ZeroconfServiceInfo
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
@@ -113,23 +111,3 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             },
         )
 
-    @staticmethod
-    @callback
-    def async_get_options_flow(
-        config_entry: config_entries.ConfigEntry,
-    ) -> config_entries.OptionsFlow:
-        """Return the options flow."""
-        return WACLightingOptionsFlow()
-
-
-class WACLightingOptionsFlow(config_entries.OptionsFlow):
-    """Handle WAC Lighting options."""
-
-    def __init__(self) -> None:
-        """Initialise options flow."""
-
-    async def async_step_init(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.ConfigFlowResult:
-        """No options are currently configurable."""
-        return self.async_abort(reason="no_options")
