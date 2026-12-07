@@ -4,7 +4,7 @@ A custom Home Assistant integration for WAC Lighting ColorScaping transformers.
 
 ## Current status
 
-**0.3.0 — fixture discovery and light entities.** The integration discovers compatible transformers through Zeroconf, reads the fixture list and details during setup, and creates one Home Assistant light entity for each supported lighting fixture. It does not poll periodically: reloading the integration rescans the fixture inventory. Light commands update entity state from the state returned by the control response; if that response omits state, the integration reads that individual fixture as a fallback.
+**0.3.1 — API diagnostics and RGBW color-temperature support.** The integration discovers compatible transformers through Zeroconf, reads the fixture list and details during setup, and creates one Home Assistant light entity for each supported lighting fixture. It does not poll periodically: reloading the integration rescans the fixture inventory. Light commands update entity state from the state returned by the control response; if that response omits state, the integration reads that individual fixture as a fallback.
 
 This version has been committed but has not yet been validated with hassfest or tested against the physical transformer. The supplied API documentation is version 1.91 while the example transformer advertises protocol version 2.00.
 
@@ -14,7 +14,7 @@ This version has been committed but has not yet been validated with hassfest or 
 | ---: | --- | --- |
 | 0 | Single Color Dimmable Light | On/off and brightness |
 | 1 | Tunable White Dimmable Light | On/off, brightness, color temperature |
-| 2 | RGBW Dimmable Light | On/off, brightness, RGB; color temperature when valid limits are reported |
+| 2 | RGBW Dimmable Light | On/off, brightness, RGB and color temperature (default 2700–6500 K unless fixture limits are reported) |
 | 3 | Motorized Trackhead – Single Color Dimmable Light | On/off and brightness |
 | 6 | ELV Single Color Dimmable Light | On/off and brightness |
 | 14 | Low power decorative light | On/off, brightness, color temperature |
@@ -34,7 +34,7 @@ The integration uses the local HTTP service advertised by Zeroconf:
 
 It does not invoke action 7 (fixture search), modify fixture names, or configure fixtures. The integration performs its inventory scan during setup/reload; it does not periodically poll. Home Assistant’s integration reload therefore provides the manual rescan path when fixtures are added. For action 4, the API may return the resulting fixture state; that state is published directly. If the response omits its optional `state` field, the integration performs an action 3 read for that fixture only.
 
-Brightness uses the WAC 0–10000 scale and is translated to Home Assistant's 0–255 scale. RGB channels use 0–255 values. Tunable-white fixtures use the WAC seven-step colorTempLevel control, mapped across the reported Kelvin range (or a 2000–6500 K fallback when the transformer omits optional limits). RGBW fixtures use mixColorTemp in Kelvin.
+Brightness uses the WAC 0–10000 scale and is translated to Home Assistant's 0–255 scale. RGB channels use 0–255 values. Tunable-white fixtures use the WAC seven-step colorTempLevel control, mapped across the reported Kelvin range (or a 2000–6500 K fallback when the transformer omits optional limits). RGBW fixtures expose both RGB and color temperature. For color temperature, the integration sends white RGB values, mixColorTemp in Kelvin, and requestedMode=1; for RGB it sends the RGB values and requestedMode=2. The default RGBW range is 2700–6500 K unless valid fixture-specific limits are reported.
 
 ## Discovery
 
@@ -51,6 +51,19 @@ Brightness uses the WAC 0–10000 scale and is translated to Home Assistant's 0�
 4. Confirm the discovered WAC ColorScaping transformer.
 
 Alternatively, install through HACS as a custom repository using this repository URL and the Integration category.
+
+## API debug logging
+
+The integration logs every API request payload and response body at DEBUG level. To enable it, add this to Home Assistant `configuration.yaml` and restart Home Assistant:
+
+```yaml
+logger:
+  default: warning
+  logs:
+    custom_components.wac_lighting: debug
+```
+
+Then inspect Settings → System → Logs (or download the full log). The debug entries are prefixed with `WAC API request` and `WAC API response`. Disable this logger after collecting diagnostics; response bodies may include device and fixture details.
 
 ## Development notes
 
