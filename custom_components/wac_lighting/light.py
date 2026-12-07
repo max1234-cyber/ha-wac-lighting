@@ -21,6 +21,7 @@ DIMMABLE_TYPES = {TYPE_SINGLE_COLOR, TYPE_MOTORIZED_TRACKHEAD, TYPE_ELV_SINGLE_C
 TUNABLE_WHITE_TYPES = {TYPE_TUNABLE_WHITE, TYPE_LOW_POWER_DECORATIVE, TYPE_HIGH_POWER_DECORATIVE}
 SUPPORTED_LIGHT_TYPES = DIMMABLE_TYPES | TUNABLE_WHITE_TYPES | {TYPE_RGBW}
 DEFAULT_MIN_KELVIN = 2000
+DEFAULT_RGBW_MIN_KELVIN = 2700
 DEFAULT_MAX_KELVIN = 6500
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
@@ -73,8 +74,11 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
             modes.add(ColorMode.COLOR_TEMP)
         elif self._fixture_type == TYPE_RGBW:
             modes.add(ColorMode.RGB)
-            if reported_min is not None and reported_max is not None and reported_min < reported_max:
-                modes.add(ColorMode.COLOR_TEMP)
+            modes.add(ColorMode.COLOR_TEMP)
+            self._min_kelvin = reported_min or DEFAULT_RGBW_MIN_KELVIN
+            self._max_kelvin = reported_max or DEFAULT_MAX_KELVIN
+            if self._min_kelvin >= self._max_kelvin:
+                self._min_kelvin, self._max_kelvin = DEFAULT_RGBW_MIN_KELVIN, DEFAULT_MAX_KELVIN
         self._attr_supported_color_modes = modes
         if ColorMode.COLOR_TEMP in modes:
             self._attr_min_color_temp_kelvin = self._min_kelvin
@@ -164,15 +168,21 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
             state["level"] = round(kwargs[ATTR_BRIGHTNESS] * 10000 / 255)
         if ATTR_RGB_COLOR in kwargs and self._fixture_type == TYPE_RGBW:
             red, green, blue = kwargs[ATTR_RGB_COLOR]
-            state.update({"red": red, "green": green, "blue": blue})
+            state.update({"red": red, "green": green, "blue": blue, "requestedMode": 2})
         if ATTR_COLOR_TEMP_KELVIN in kwargs and ColorMode.COLOR_TEMP in self._attr_supported_color_modes:
             requested_kelvin = kwargs[ATTR_COLOR_TEMP_KELVIN]
             if self._fixture_type in TUNABLE_WHITE_TYPES:
                 step = round(1 + 6 * (requested_kelvin - self._min_kelvin) / (self._max_kelvin - self._min_kelvin))
                 state["colorTempLevel"] = max(1, min(7, step))
             else:
-                # RGBW fixtures document mixColorTemp directly in Kelvin.
-                state["mixColorTemp"] = requested_kelvin
+                # RGBW fixtures accept mixColorTemp only when RGB is white.
+                state.update({
+                    "red": 255,
+                    "green": 255,
+                    "blue": 255,
+                    "mixColorTemp": requested_kelvin,
+                    "requestedMode": 1,
+                })
         await self._async_control(state)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
