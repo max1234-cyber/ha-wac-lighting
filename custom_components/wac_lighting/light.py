@@ -28,6 +28,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     """Create one HA light for every supported WAC light fixture."""
     coordinator: WACDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
     known_addresses: set[int] = set()
+    known_group_addresses: set[int] = set()
 
     def add_new_fixtures() -> None:
         """Add entities for fixtures discovered during later refreshes."""
@@ -46,6 +47,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             new_entities.append(WACFixtureLight(coordinator, entry, address, fixture))
         if new_entities:
             async_add_entities(new_entities)
+
+        new_groups = []
+        for address, group in coordinator.groups.items():
+            if address in known_group_addresses:
+                continue
+            known_group_addresses.add(address)
+            members = [
+                member for member in group.get("fixture", [])
+                if member in coordinator.data
+                and coordinator.data[member].get("type") in SUPPORTED_LIGHT_TYPES
+            ]
+            if not members:
+                _LOGGER.debug("Skipping WAC group %s because it has no supported light fixtures", address)
+                continue
+            new_groups.append(WACGroupLight(coordinator, entry, address, group, members))
+        if new_groups:
+            async_add_entities(new_groups)
 
     add_new_fixtures()
     entry.async_on_unload(coordinator.async_add_listener(add_new_fixtures))
@@ -187,3 +205,73 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._async_control({"status": False})
+
+
+class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
+    """A WAC lighting group controlled through the transformer's group API."""
+
+    _attr_has_entity_name = True
+    _attr_name = None
+    _attr_icon = "mdi:lightbulb-group"
+    _attr_supported_color_modes = {ColorMode.BRIGHTNESS}
+
+    def __init__(
+        self,
+        coordinator: WACDataUpdateCoordinator,
+        entry: ConfigEntry,
+        address: int,
+        group: dict[str, Any],
+        members: list[int],
+    ) -> None:
+        super().__init__(coordinator)
+        self._address = address
+        self._group_name = str(group.get("name") or f"Lighting group {address}")
+        self._members = members
+        self._attr_unique_id = f"{entry.data[CONF_MAC]}_group_{address}"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, entry.data[CONF_MAC])},
+        }
+
+    @property
+    def name(self) -> str:
+        return self._group_name
+
+    @property
+    def _member_states(self) -> list[dict[str, Any]]:
+        return [
+            self.coordinator.data[address].get("state") or {}
+            for address in self._members
+            if address in self.coordinator.data
+        ]
+
+    @property
+    def available(self) -> bool:
+        return super().available and any(
+            self.coordinator.data.get(address, {}).get("state", {}).get("online", True) is not False
+            for address in self._members
+            if address in self.coordinator.data
+        )
+
+    @property
+    def is_on(self) -> bool:
+        return any(state.get("status") is True for state in self._member_states)
+
+    @property
+    def brightness(self) -> int | None:
+        levels = [
+            max(0, min(10000, int(state["level"])))
+            for state in self._member_states
+            if state.get("level") is not None
+        ]
+        if not levels:
+            return None
+        return round(sum(levels) / len(levels) * 255 / 10000)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        state: dict[str, Any] = {"status": True}
+        if ATTR_BRIGHTNESS in kwargs:
+            state["level"] = round(kwargs[ATTR_BRIGHTNESS] * 10000 / 255)
+        await self.coordinator.async_control_group(self._address, state)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_control_group(self._address, {"status": False})
