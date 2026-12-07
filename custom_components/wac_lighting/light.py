@@ -156,8 +156,7 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         return None
 
     async def _async_control(self, state: dict[str, Any]) -> None:
-        await self.coordinator.api.control_fixture(self._address, state)
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_control_fixture(self._address, state)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         state: dict[str, Any] = {"status": True}
