@@ -59,6 +59,37 @@ class WACApi:
         """Send a fixture state update and return the transformer response."""
         return await self.post("/fixture", {"action": 4, "addr": address, "state": state})
 
+    async def list_groups(self) -> list[dict[str, Any]]:
+        """List user-created groups and read their membership."""
+        listing = await self.post("/group", {"action": 5})
+        addresses = listing.get("addr", [])
+        if not isinstance(addresses, list):
+            raise HomeAssistantError("WAC group list did not contain an address list")
+        addresses = [address for address in addresses if address != 255]
+        if not addresses:
+            return []
+        response = await self.post("/group", {"action": 3, "addr": addresses})
+        groups = response.get("group")
+        if isinstance(groups, list):
+            return [item for item in groups if isinstance(item, dict) and item.get("addr") is not None]
+        if response.get("addr") is not None:
+            return [{"addr": response["addr"], "name": response.get("name"), "fixture": response.get("fixture", [])}]
+        raise HomeAssistantError("WAC group read did not contain group details")
+
+    async def control_group(self, address: int, state: dict[str, Any]) -> None:
+        """Control all fixtures in a WAC group."""
+        await self.post("/group", {"action": 4, "addr": address, "state": state})
+
+    async def read_fixtures(self, addresses: list[int]) -> list[dict[str, Any]]:
+        """Read multiple fixture states."""
+        if not addresses:
+            return []
+        response = await self.post("/fixture", {"action": 3, "addr": addresses})
+        fixtures = response.get("fixture", [])
+        if not isinstance(fixtures, list):
+            raise HomeAssistantError("WAC fixture read did not contain a fixture list")
+        return [item for item in fixtures if isinstance(item, dict) and item.get("addr") is not None]
+
     async def read_fixture(self, address: int) -> dict[str, Any]:
         """Read one fixture when a control response omits its resulting state."""
         response = await self.post("/fixture", {"action": 3, "addr": address})
@@ -83,14 +114,27 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]])
     """Fetch all fixture data from a WAC transformer."""
     def __init__(self, hass: HomeAssistant, entry) -> None:
         self.api = WACApi(async_get_clientsession(hass), entry.data[CONF_HOST], entry.data[CONF_PORT])
+        self.groups: dict[int, dict[str, Any]] = {}
         super().__init__(hass, _LOGGER, name=DOMAIN, update_interval=None)
 
     async def _async_update_data(self) -> dict[int, dict[str, Any]]:
         """Fetch fixture list and details."""
         try:
             fixtures = await self.api.list_fixtures()
+            groups = await self.api.list_groups()
         except HomeAssistantError as err:
             raise UpdateFailed(str(err)) from err
+        self.groups = {}
+        for group in groups:
+            try:
+                address = int(group["addr"])
+                members = group.get("fixture", [])
+                if address == 255 or not isinstance(members, list):
+                    continue
+                group["fixture"] = [int(member) for member in members]
+                self.groups[address] = group
+            except (KeyError, TypeError, ValueError):
+                _LOGGER.warning("Ignoring WAC group with invalid address or membership: %s", group)
         result: dict[int, dict[str, Any]] = {}
         for fixture in fixtures:
             try:
@@ -100,6 +144,19 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]])
                 continue
             result[address] = fixture
         return result
+
+    async def async_control_group(self, address: int, state: dict[str, Any]) -> None:
+        """Control a WAC group and refresh its member states."""
+        await self.api.control_group(address, state)
+        members = self.groups.get(address, {}).get("fixture", [])
+        fixtures = await self.api.read_fixtures(members)
+        updated = dict(self.data)
+        for fixture in fixtures:
+            try:
+                updated[int(fixture["addr"])] = fixture
+            except (KeyError, TypeError, ValueError):
+                continue
+        self.async_set_updated_data(updated)
 
     async def async_control_fixture(self, address: int, state: dict[str, Any]) -> None:
         """Control a fixture and publish its resulting state."""
