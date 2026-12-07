@@ -70,8 +70,9 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             host = str(user_input[CONF_HOST]).strip()
             port = int(user_input[CONF_PORT])
-            mac = _normalise_mac(str(user_input[CONF_MAC]))
-            if mac is None:
+            mac_input = str(user_input.get(CONF_MAC, "")).strip()
+            mac = _normalise_mac(mac_input) if mac_input else None
+            if mac_input and mac is None:
                 errors[CONF_MAC] = "invalid_mac"
             else:
                 api = WACApi(async_get_clientsession(self.hass), host, port)
@@ -92,23 +93,26 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     )
                     errors["base"] = "cannot_connect"
                 else:
-                    await self.async_set_unique_id(mac)
+                    # Prefer the hardware MAC as the stable ID. Manual setup can
+                    # omit it, in which case use the supplied endpoint as a fallback.
+                    unique_id = mac or f"manual-{host.casefold()}-{port}"
+                    await self.async_set_unique_id(unique_id)
                     self._abort_if_unique_id_configured(
                         updates={CONF_HOST: host, CONF_PORT: port}
                     )
-                    name = f"WAC ColorScaping {mac[-5:].replace(':', '')}"
-                    return self.async_create_entry(
-                        title=name,
-                        data={
-                            CONF_HOST: host,
-                            CONF_PORT: port,
-                            CONF_NAME: name,
-                            CONF_MAC: mac,
-                            CONF_PROTOCOL: EXPECTED_PROTOCOL,
-                            CONF_PROTOCOL_VERSION: "",
-                            CONF_FIRMWARE_VERSION: "",
-                        },
-                    )
+                    suffix = mac[-5:].replace(":", "") if mac else host
+                    name = f"WAC ColorScaping {suffix}"
+                    entry_data = {
+                        CONF_HOST: host,
+                        CONF_PORT: port,
+                        CONF_NAME: name,
+                        CONF_PROTOCOL: EXPECTED_PROTOCOL,
+                        CONF_PROTOCOL_VERSION: "",
+                        CONF_FIRMWARE_VERSION: "",
+                    }
+                    if mac:
+                        entry_data[CONF_MAC] = mac
+                    return self.async_create_entry(title=name, data=entry_data)
 
         return self.async_show_form(
             step_id="user",
@@ -116,7 +120,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 {
                     vol.Required(CONF_HOST): str,
                     vol.Optional(CONF_PORT, default=DEFAULT_PORT): int,
-                    vol.Required(CONF_MAC): str,
+                    vol.Optional(CONF_MAC, default=""): str,
                 }
             ),
             errors=errors,
