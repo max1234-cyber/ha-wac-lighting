@@ -1,0 +1,16 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "This transformer is already configured.",
+      "invalid_mac": "The discovered device did not advertise a valid MAC address.",
+      "no_options": "There are no configurable options yet.",
+      "not_supported": "The discovered service is not a supported WAC Lighting device."
+    },
+    "step": {
+      "confirm": {
+        "description": "Add the WAC ColorScaping transformer **{name}** at **{host}**? MAC address: **{mac}**.",
+        "title": "Discovered WAC ColorScaping transformer"
+      }
+    }
+  }
+}
