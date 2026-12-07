@@ -1,0 +1,74 @@
+"""Coordinator and local REST API client for WAC Lighting."""
+from __future__ import annotations
+import asyncio
+from datetime import timedelta
+import logging
+from typing import Any
+from aiohttp import ClientError, ClientSession, ClientTimeout
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from .const import CONF_HOST, CONF_PORT, DOMAIN
+_LOGGER = logging.getLogger(__name__)
+
+class WACApi:
+    """Small client for the WAC local REST API."""
+    def __init__(self, session: ClientSession, host: str, port: int) -> None:
+        self._session = session
+        self._url = f"http://{host}:{port}"
+
+    async def post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Send a JSON request to the transformer."""
+        try:
+            async with self._session.post(f"{self._url}{path}", json=payload, timeout=ClientTimeout(total=10)) as response:
+                response.raise_for_status()
+                data = await response.json(content_type=None)
+        except (ClientError, asyncio.TimeoutError, ValueError) as err:
+            raise HomeAssistantError(f"WAC API request failed: {err}") from err
+        if not isinstance(data, dict):
+            raise HomeAssistantError("WAC API returned an invalid response")
+        if data.get("result") != 0:
+            raise HomeAssistantError(f"WAC API action {payload.get('action')} failed: {data.get('result', 'missing result')}")
+        return data
+
+    async def list_fixtures(self) -> list[dict[str, Any]]:
+        """List fixture addresses, then read their current details and states."""
+        listing = await self.post("/fixture", {"action": 5})
+        addresses = listing.get("addr", [])
+        if not isinstance(addresses, list):
+            raise HomeAssistantError("WAC fixture list did not contain an address list")
+        if not addresses:
+            return []
+        result = await self.post("/fixture", {"action": 3, "addr": addresses})
+        fixtures = result.get("fixture", [])
+        if not isinstance(fixtures, list):
+            raise HomeAssistantError("WAC fixture read did not contain a fixture list")
+        return [item for item in fixtures if isinstance(item, dict) and item.get("addr") is not None]
+
+    async def control_fixture(self, address: int, state: dict[str, Any]) -> dict[str, Any]:
+        """Send a fixture state update."""
+        return await self.post("/fixture", {"action": 4, "addr": address, "state": state})
+
+
+class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]]):
+    """Fetch all fixture data from a WAC transformer."""
+    def __init__(self, hass: HomeAssistant, entry) -> None:
+        self.api = WACApi(async_get_clientsession(hass), entry.data[CONF_HOST], entry.data[CONF_PORT])
+        super().__init__(hass, _LOGGER, name=DOMAIN, update_interval=timedelta(seconds=30))
+
+    async def _async_update_data(self) -> dict[int, dict[str, Any]]:
+        """Fetch fixture list and details."""
+        try:
+            fixtures = await self.api.list_fixtures()
+        except HomeAssistantError as err:
+            raise UpdateFailed(str(err)) from err
+        result: dict[int, dict[str, Any]] = {}
+        for fixture in fixtures:
+            try:
+                address = int(fixture["addr"])
+            except (KeyError, TypeError, ValueError):
+                _LOGGER.warning("Ignoring WAC fixture with invalid address: %s", fixture)
+                continue
+            result[address] = fixture
+        return result
