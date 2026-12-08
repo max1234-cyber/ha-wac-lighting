@@ -267,3 +267,24 @@ async def test_poll_response_cannot_overwrite_newer_control(hass, entry):
     result = await poll
     assert result[key]["state"]["status"] is True
     assert published[-1][key]["state"]["status"] is True
+
+
+async def test_post_tracks_successes_and_errors(session):
+    api = WACApi(session, "host", 80)
+    session.post.side_effect = [
+        MockResponse({"result": 0}),
+        MockResponse({"result": "-6"}),
+        MockResponse({"result": 0}),
+    ]
+
+    await api.post("/device", {"query": True})
+    assert (api.request_count, api.request_successes, api.request_errors) == (1, 1, 0)
+
+    with pytest.raises(HomeAssistantError):
+        await api.post("/fixture", {"action": 4})
+    assert (api.request_count, api.request_successes, api.request_errors) == (2, 1, 1)
+    assert "SCM communication error" in api.last_error
+
+    await api.post("/fixture", {"action": 5})
+    assert (api.request_count, api.request_successes, api.request_errors) == (3, 2, 1)
+    assert api.last_error is None
