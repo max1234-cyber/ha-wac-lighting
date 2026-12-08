@@ -218,3 +218,23 @@ async def test_control_rejects_missing_resulting_state(hass):
     coordinator.api.read_fixture = AsyncMock(return_value={"addr": 4})
     with pytest.raises(HomeAssistantError, match="did not return state"):
         await coordinator.async_control_fixture(4, {"status": True})
+
+
+async def test_coordinator_serializes_inventory_requests_on_one_controller(hass):
+    coordinator = WACDataUpdateCoordinator(hass, "host", 80)
+    calls = []
+
+    async def list_fixtures():
+        calls.append("fixtures")
+        return []
+
+    async def list_groups():
+        calls.append("groups")
+        return []
+
+    coordinator.api.list_fixtures = list_fixtures
+    coordinator.api.list_groups = list_groups
+
+    await coordinator._async_update_data()
+
+    assert calls == ["fixtures", "groups"]
