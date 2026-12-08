@@ -25,7 +25,7 @@ The controller name shown in the device registry follows the mDNS/subentry name.
 
 Each controller appears as a separate WAC ColorScaping Transformer device. It owns the fixtures and controller-local groups associated with that physical controller.
 
-Controller diagnostic sensors include connection status, controller-reported name, station MAC, system type, SCM version, firmware version, and uptime. The connection sensor reports `Connected` or `Unavailable` based on that controller's latest inventory poll.
+Controller diagnostic sensors include connection status, controller-reported name, station MAC, system type, SCM version, firmware version, and uptime. If the installation has no controller subentries, an installation-status sensor reports `No controllers configured`. The connection sensor reports `Connected` or `Unavailable` based on that controller's latest inventory poll.
 
 ### Fixture devices
 
@@ -103,7 +103,7 @@ Inspect Settings → System → Logs or download the full log. The entries inclu
 
 - Validate the refactor against the physical East and West controllers, especially same-named group behavior and mixed fixture capabilities.
 - Per-controller coordinator polling and controller-level failure isolation are implemented; a full Home Assistant integration reload still reloads the installation as a whole.
-- Fixture hardware diagnostics are limited to the fields actually returned by a given fixture/controller.
+- Fixture hardware diagnostics are limited to the fields actually returned by a given fixture/controller. Fixture and group light capabilities are refreshed in place from controller inventory updates, without changing existing Home Assistant entity IDs.
 - Schedule and automation-program import, as well as controller automation buttons, are not implemented yet.
 - The supplied API document is version 1.91, while the sample controller advertises protocol version 2.00. Actual request/response behavior should be verified on the installed controller firmware.
 
