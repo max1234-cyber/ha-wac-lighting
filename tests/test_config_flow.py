@@ -106,6 +106,7 @@ async def test_second_zeroconf_discovery_adds_named_controller_subentry(hass):
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Garden East",
+        unique_id=INSTALLATION_UNIQUE_ID,
         data={},
         subentries_data=[
             {
