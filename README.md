@@ -54,6 +54,8 @@ Polling and control requests are not serialized behind a shared integration lock
 - Zeroconf service: `_easylink._tcp.local.`
 - TXT protocol: `com.waclighting.strut`
 - Controller identity: MAC address
+- Controller display name: advertised Zeroconf service-instance name (or API name for manual setup)
+- New location display name: defaults to `locationId` and can be edited during setup
 - Location identity: `locationId` returned by `POST /device`
 - Default port: 80
 
