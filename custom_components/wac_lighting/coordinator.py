@@ -25,43 +25,57 @@ class WACApi:
     def __init__(self, session: ClientSession, host: str, port: int) -> None:
         self._session = session
         self._url = f"http://{host}:{port}"
+        # Cumulative counters for the current Home Assistant runtime.
+        self.request_count = 0
+        self.request_successes = 0
+        self.request_errors = 0
+        self.last_error: str | None = None
 
     async def post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Send a JSON request to the transformer."""
         url = f"{self._url}{path}"
+        self.request_count += 1
         _LOGGER.debug("WAC API request: POST %s payload=%s", url, payload)
         try:
-            async with self._session.post(
-                url, json=payload, timeout=ClientTimeout(total=10)
-            ) as response:
-                if response.status >= 400:
-                    body = await response.text()
-                    _LOGGER.error(
-                        "WAC API HTTP error: POST %s returned HTTP %s; body=%s",
-                        url, response.status, body,
+            try:
+                async with self._session.post(
+                    url, json=payload, timeout=ClientTimeout(total=10)
+                ) as response:
+                    if response.status >= 400:
+                        body = await response.text()
+                        _LOGGER.error(
+                            "WAC API HTTP error: POST %s returned HTTP %s; body=%s",
+                            url, response.status, body,
+                        )
+                        response.raise_for_status()
+                    data = await response.json(content_type=None)
+                    _LOGGER.debug(
+                        "WAC API response: POST %s HTTP %s body=%s",
+                        url, response.status, data,
                     )
-                    response.raise_for_status()
-                data = await response.json(content_type=None)
-                _LOGGER.debug(
-                    "WAC API response: POST %s HTTP %s body=%s",
-                    url, response.status, data,
-                )
-        except TimeoutError as err:
-            raise HomeAssistantError("WAC API request timed out") from err
-        except ClientError as err:
-            raise HomeAssistantError(f"WAC API request failed: {err}") from err
-        except ValueError as err:
-            raise HomeAssistantError(f"WAC API returned invalid JSON: {err}") from err
+            except TimeoutError as err:
+                raise HomeAssistantError("WAC API request timed out") from err
+            except ClientError as err:
+                raise HomeAssistantError(f"WAC API request failed: {err}") from err
+            except ValueError as err:
+                raise HomeAssistantError(f"WAC API returned invalid JSON: {err}") from err
 
-        if not isinstance(data, dict):
-            raise HomeAssistantError("WAC API returned an invalid response")
-        result = data.get("result")
-        if result not in (0, "0", "STRUT_SUCCESS", "SUCCESS"):
-            error_code = str(result) if result is not None else None
-            description = WAC_ERROR_CODES.get(error_code, error_code or "missing result")
-            raise HomeAssistantError(
-                f"WAC API action {payload.get('action')} failed: {description}"
-            )
+            if not isinstance(data, dict):
+                raise HomeAssistantError("WAC API returned an invalid response")
+            result = data.get("result")
+            if result not in (0, "0", "STRUT_SUCCESS", "SUCCESS"):
+                error_code = str(result) if result is not None else None
+                description = WAC_ERROR_CODES.get(error_code, error_code or "missing result")
+                raise HomeAssistantError(
+                    f"WAC API action {payload.get('action')} failed: {description}"
+                )
+        except HomeAssistantError as err:
+            self.request_errors += 1
+            self.last_error = str(err)
+            raise
+
+        self.request_successes += 1
+        self.last_error = None
         return data
 
     async def read_device_info(self) -> dict[str, Any]:
