@@ -1,19 +1,25 @@
 """WAC fixture light entities."""
 from __future__ import annotations
+
 import asyncio
 import hashlib
 import logging
 from typing import Any
-from homeassistant.components.light import ATTR_BRIGHTNESS, ATTR_COLOR_TEMP_KELVIN, ATTR_RGB_COLOR, ColorMode, LightEntity
+from homeassistant.components.light import (
+    ATTR_BRIGHTNESS,
+    ATTR_COLOR_TEMP_KELVIN,
+    ATTR_RGB_COLOR,
+    ColorMode,
+    LightEntity,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-try:
-    from homeassistant.helpers.device_registry import ChildDeviceInfo
-except ImportError:  # Home Assistant Core versions before ChildDeviceInfo
-    ChildDeviceInfo = None  # type: ignore[assignment,misc]
+from homeassistant.helpers import device_registry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+ChildDeviceInfo = getattr(device_registry, "ChildDeviceInfo", None)
+
 from .const import DOMAIN
 from .coordinator import WACDataUpdateCoordinator
 from .runtime import WACControllerRuntime, WACInstallationRuntime
@@ -32,7 +38,11 @@ DEFAULT_MIN_KELVIN = 2000
 DEFAULT_RGBW_MIN_KELVIN = 2700
 DEFAULT_MAX_KELVIN = 6500
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
     """Create fixture, native-group, and installation-wide group lights."""
     installation: WACInstallationRuntime = hass.data[DOMAIN][entry.entry_id]
     added_merged_groups: set[str] = set()
@@ -77,20 +87,30 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         known_addresses: set[int] = set()
         known_group_addresses: set[int] = set()
 
-        def add_controller_entities(controller=controller, coordinator=coordinator, known_addresses=known_addresses, known_group_addresses=known_group_addresses) -> None:
+        def add_controller_entities(
+            controller=controller,
+            coordinator=coordinator,
+            known_addresses=known_addresses,
+            known_group_addresses=known_group_addresses,
+        ) -> None:
             new_entities = []
             for address, fixture in (coordinator.data or {}).items():
                 if address in known_addresses:
                     continue
                 known_addresses.add(address)
-                fixture_name = str(fixture.get("name") or f"Fixture {address}")
                 fixture_identifier = f"{controller.identifier}_fixture_{address}"
                 if fixture.get("type") in SUPPORTED_LIGHT_TYPES:
                     new_entities.append(
-                        WACFixtureLight(coordinator, controller, address, fixture, fixture_identifier)
+                        WACFixtureLight(
+                            coordinator, controller, address, fixture, fixture_identifier
+                        )
                     )
                 else:
-                    _LOGGER.debug("Skipping WAC fixture %s with unsupported type %s", address, fixture.get("type"))
+                    _LOGGER.debug(
+                        "Skipping WAC fixture %s with unsupported type %s",
+                        address,
+                        fixture.get("type"),
+                    )
 
             for address, group in coordinator.groups.items():
                 if address in known_group_addresses:
@@ -102,9 +122,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
                     and coordinator.data[member].get("type") in SUPPORTED_LIGHT_TYPES
                 ]
                 if members:
-                    new_entities.append(WACGroupLight(coordinator, controller, address, group, members))
+                    new_entities.append(
+                        WACGroupLight(coordinator, controller, address, group, members)
+                    )
                 else:
-                    _LOGGER.debug("Skipping WAC group %s because it has no supported light fixtures", address)
+                    _LOGGER.debug(
+                        "Skipping WAC group %s because it has no supported light fixtures",
+                        address,
+                    )
 
             if new_entities:
                 async_add_entities(new_entities, config_subentry_id=controller.subentry_id)
@@ -273,7 +298,10 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
                 step_index = max(1, min(7, int(step)))
             except (TypeError, ValueError):
                 return None
-            return round(self._min_kelvin + (step_index - 1) * (self._max_kelvin - self._min_kelvin) / 6)
+            return round(
+                self._min_kelvin
+                + (step_index - 1) * (self._max_kelvin - self._min_kelvin) / 6
+            )
         return None
 
     async def _async_control(self, state: dict[str, Any]) -> None:
@@ -286,10 +314,17 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         if ATTR_RGB_COLOR in kwargs and self._fixture_type == TYPE_RGBW:
             red, green, blue = kwargs[ATTR_RGB_COLOR]
             state.update({"red": red, "green": green, "blue": blue, "requestedMode": 2})
-        if ATTR_COLOR_TEMP_KELVIN in kwargs and ColorMode.COLOR_TEMP in self._attr_supported_color_modes:
+        if (
+            ATTR_COLOR_TEMP_KELVIN in kwargs
+            and ColorMode.COLOR_TEMP in self._attr_supported_color_modes
+        ):
             requested_kelvin = kwargs[ATTR_COLOR_TEMP_KELVIN]
             if self._fixture_type in TUNABLE_WHITE_TYPES:
-                step = round(1 + 6 * (requested_kelvin - self._min_kelvin) / (self._max_kelvin - self._min_kelvin))
+                step = round(
+                    1
+                    + 6 * (requested_kelvin - self._min_kelvin)
+                    / (self._max_kelvin - self._min_kelvin)
+                )
                 state["colorTempLevel"] = max(1, min(7, step))
             else:
                 # RGBW fixtures accept mixColorTemp only when RGB is white.
@@ -370,11 +405,18 @@ class WACInstallationGroupLight(LightEntity):
 
     @property
     def available(self) -> bool:
-        return any(controller.coordinator.last_update_success and (fixture.get("state") or {}).get("online", True) is not False for controller, _, fixture in self._fixtures)
+        return any(
+            controller.coordinator.last_update_success
+            and (fixture.get("state") or {}).get("online", True) is not False
+            for controller, _, fixture in self._fixtures
+        )
 
     @property
     def is_on(self) -> bool:
-        return any((fixture.get("state") or {}).get("status") is True for _, _, fixture in self._fixtures)
+        return any(
+            (fixture.get("state") or {}).get("status") is True
+            for _, _, fixture in self._fixtures
+        )
 
     @property
     def brightness(self) -> int | None:
@@ -389,7 +431,11 @@ class WACInstallationGroupLight(LightEntity):
     def color_mode(self) -> ColorMode | None:
         if not self.is_on:
             return None
-        states = [(fixture.get("state") or {}) for _, _, fixture in self._fixtures if (fixture.get("state") or {}).get("status")]
+        states = [
+            fixture.get("state") or {}
+            for _, _, fixture in self._fixtures
+            if (fixture.get("state") or {}).get("status")
+        ]
         modes = {str(state.get("colormode", "")).upper() for state in states}
         if "RGB" in modes and ColorMode.RGB in self._attr_supported_color_modes:
             return ColorMode.RGB
@@ -406,12 +452,26 @@ class WACInstallationGroupLight(LightEntity):
         colors = []
         for _, _, fixture in self._fixtures:
             state = fixture.get("state") or {}
-            if fixture.get("type") == TYPE_RGBW and state.get("status") and str(state.get("colormode", "")).upper() == "RGB":
+            if (
+                fixture.get("type") == TYPE_RGBW
+                and state.get("status")
+                and str(state.get("colormode", "")).upper() == "RGB"
+            ):
                 try:
-                    colors.append(tuple(max(0, min(255, int(state[key]))) for key in ("red", "green", "blue")))
+                    colors.append(
+                        tuple(
+                            max(0, min(255, int(state[key])))
+                            for key in ("red", "green", "blue")
+                        )
+                    )
                 except (KeyError, TypeError, ValueError):
                     continue
-        return tuple(round(sum(color[i] for color in colors) / len(colors)) for i in range(3)) if colors else None
+        if not colors:
+            return None
+        return tuple(
+            round(sum(color[i] for color in colors) / len(colors))
+            for i in range(3)
+        )
 
     @property
     def color_temp_kelvin(self) -> int | None:
@@ -423,7 +483,10 @@ class WACInstallationGroupLight(LightEntity):
             value = WACFixtureLight._valid_kelvin(state.get("mixColorTemp"))
             if value is not None:
                 values.append(value)
-            elif fixture.get("type") in TUNABLE_WHITE_TYPES and state.get("colorTempLevel") is not None:
+            elif (
+                fixture.get("type") in TUNABLE_WHITE_TYPES
+                and state.get("colorTempLevel") is not None
+            ):
                 minimum, maximum = WACGroupLight._fixture_kelvin_range(fixture)
                 try:
                     step = max(1, min(7, int(state["colorTempLevel"])))
@@ -497,7 +560,15 @@ class WACInstallationGroupLight(LightEntity):
                     step = round(1 + 6 * (kelvin - minimum) / (maximum - minimum))
                     state["colorTempLevel"] = max(1, min(7, step))
                 elif fixture_type == TYPE_RGBW:
-                    state.update({"red": 255, "green": 255, "blue": 255, "mixColorTemp": kelvin, "requestedMode": 1})
+                    state.update(
+                        {
+                            "red": 255,
+                            "green": 255,
+                            "blue": 255,
+                            "mixColorTemp": kelvin,
+                            "requestedMode": 1,
+                        }
+                    )
             return state
         await self._async_apply(build_state)
 
@@ -522,7 +593,8 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
     ) -> None:
         super().__init__(coordinator)
         self._address = address
-        self._group_name = f"{controller.title} · {group.get('name') or f'Lighting group {address}'}"
+        group_name = group.get("name") or f"Lighting group {address}"
+        self._group_name = f"{controller.title} · {group_name}"
         self._attr_name = self._group_name
         self._members = members
         self._attr_unique_id = f"{controller.identifier}_group_{address}"
@@ -635,12 +707,20 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
             if not state.get("status") or str(state.get("colormode", "")).upper() != "RGB":
                 continue
             try:
-                colors.append(tuple(max(0, min(255, int(state[key]))) for key in ("red", "green", "blue")))
+                colors.append(
+                    tuple(
+                        max(0, min(255, int(state[key])))
+                        for key in ("red", "green", "blue")
+                    )
+                )
             except (KeyError, TypeError, ValueError):
                 continue
         if not colors:
             return None
-        return tuple(round(sum(color[index] for color in colors) / len(colors)) for index in range(3))
+        return tuple(
+            round(sum(color[index] for color in colors) / len(colors))
+            for index in range(3)
+        )
 
     @property
     def color_temp_kelvin(self) -> int | None:
