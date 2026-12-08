@@ -98,9 +98,9 @@ async def test_setup_entry_creates_controller_fixture_and_group_entities(
     await hass.async_block_till_done()
 
     assert hass.states.get("light.path_lights").state == "on"
-    assert "light.garden_east_front_yard" in hass.states.async_entity_ids()
-    assert "sensor.garden_east_connection" in hass.states.async_entity_ids()
-    assert hass.states.get("sensor.garden_east_connection").state == "Connected"
+    assert "light.controller_internal_name_front_yard" in hass.states.async_entity_ids()
+    assert "sensor.controller_2a4c_connection" in hass.states.async_entity_ids()
+    assert hass.states.get("sensor.controller_2a4c_connection").state == "Connected"
 
     registry = dr.async_get(hass)
     controller = next(
@@ -168,7 +168,7 @@ async def test_offline_controller_does_not_prevent_installation_setup(hass):
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-        assert hass.states.get("sensor.garden_east_connection").state == "Unavailable"
+        assert hass.states.get("sensor.controller_2a4c_connection").state == "Unavailable"
         assert await hass.config_entries.async_unload(entry.entry_id)
 
 
@@ -244,8 +244,8 @@ async def test_same_named_groups_merge_across_two_controllers(hass):
 
     entity_ids = hass.states.async_entity_ids()
     assert "light.all_controllers_front_yard" in entity_ids
-    assert "light.garden_east_front_yard" in entity_ids
-    assert "light.garden_west_front_yard" in entity_ids
+    assert "light.internal_name_front_yard" in entity_ids
+    assert "light.internal_name_front_yard_2" in entity_ids
     assert hass.states.get("light.all_controllers_front_yard").state == "on"
     merged_entry = er.async_get(hass).async_get("light.all_controllers_front_yard")
     assert merged_entry is not None
