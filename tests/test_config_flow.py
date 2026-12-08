@@ -19,7 +19,10 @@ from custom_components.wac_lighting.const import DOMAIN
 from custom_components.wac_lighting.coordinator import WACApi
 
 
-def _discovery(name: str = "Garden East._easylink._tcp.local.") -> object:
+def _discovery(
+    name: str = "Garden East._easylink._tcp.local.",
+    mac: str = "08:A6:F7:6C:2A:4C",
+) -> object:
     """Build a small fake Zeroconf discovery record."""
     return type(
         "Discovery",
@@ -27,7 +30,7 @@ def _discovery(name: str = "Garden East._easylink._tcp.local.") -> object:
         {
             "properties": {
                 b"Protocol": b"com.waclighting.strut",
-                b"MAC": b"08:A6:F7:6C:2A:4C",
+                b"MAC": mac.encode(),
                 b"Firmware Ver": b"01.04.0196",
                 b"Protocol Ver": b"2.00",
             },
@@ -112,7 +115,10 @@ async def test_second_zeroconf_discovery_adds_named_controller_subentry(hass):
 
     with patch.object(hass.config_entries, "async_add_subentry") as add_subentry:
         result = await flow.async_step_zeroconf(
-            _discovery("Garden West._easylink._tcp.local.")
+            _discovery(
+                "Garden West._easylink._tcp.local.",
+                "08:A6:F7:6C:2A:50",
+            )
         )
 
     assert result["type"] is FlowResultType.ABORT
@@ -121,6 +127,7 @@ async def test_second_zeroconf_discovery_adds_named_controller_subentry(hass):
     added = add_subentry.call_args.args[1]
     assert added.title == "Garden West"
     assert added.data[CONF_HOST] == "10.1.8.64"
+    assert added.data[CONF_MAC] == "08:A6:F7:6C:2A:50"
 
 
 async def test_zeroconf_rejects_wrong_protocol(hass):
