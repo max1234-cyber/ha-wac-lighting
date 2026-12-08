@@ -3,13 +3,11 @@
     "abort": {
       "already_configured": "This controller or installation is already configured.",
       "invalid_mac": "The discovered device did not advertise a valid MAC address.",
-      "no_options": "There are no configurable options yet.",
       "not_supported": "The discovered service is not a supported WAC Lighting device.",
       "controller_added": "The discovered controller was added to the existing WAC installation."
     },
     "error": {
       "cannot_connect": "Could not connect to a WAC transformer at this address. Check the IP address, port, network access, and that the WAC API is responding.",
-      "invalid_mac": "The discovered device did not advertise a valid MAC address.",
       "identity_mismatch": "The controller at this address reports a different MAC address. Check that you selected the same physical controller."
     },
     "step": {
