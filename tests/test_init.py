@@ -64,12 +64,20 @@ async def test_setup_entry_creates_device_and_light(hass: HomeAssistant, aioclie
     assert entry.entry_id not in hass.data[DOMAIN]
 
 
-async def test_setup_entry_fails_cleanly_when_transformer_unavailable(hass, aioclient_mock):
+async def test_setup_entry_keeps_offline_controller_isolated(hass, aioclient_mock):
     entry = MockConfigEntry(
         domain=DOMAIN,
+        title="Offline controller",
         data={CONF_HOST: "10.1.8.64", CONF_PORT: 80, CONF_MAC: "08:A6:F7:6C:2A:4C"},
     )
     entry.add_to_hass(hass)
     aioclient_mock.post("http://10.1.8.64:80/fixture", exc=ClientError("offline"))
-    assert not await hass.config_entries.async_setup(entry.entry_id)
-    assert entry.entry_id not in hass.data.get(DOMAIN, {})
+    aioclient_mock.post("http://10.1.8.64:80/device", exc=ClientError("offline"))
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    runtime = hass.data[DOMAIN][entry.entry_id]
+    assert len(runtime.controllers) == 1
+    assert not runtime.controllers[0].coordinator.last_update_success
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert entry.entry_id not in hass.data[DOMAIN]
