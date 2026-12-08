@@ -8,7 +8,10 @@ from homeassistant.components.light import ATTR_BRIGHTNESS, ATTR_COLOR_TEMP_KELV
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.device_registry import ChildDeviceInfo
+try:
+    from homeassistant.helpers.device_registry import ChildDeviceInfo
+except ImportError:  # Home Assistant Core versions before ChildDeviceInfo
+    ChildDeviceInfo = None  # type: ignore[assignment,misc]
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN
@@ -124,11 +127,21 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         self._fixture_name = str(fixture.get("name") or f"Fixture {address}")
         fixture_identifier = fixture_identifier or f"{controller.identifier}_fixture_{address}"
         self._attr_unique_id = f"{controller.identifier}_fixture_{address}"
-        self._attr_device_info = ChildDeviceInfo(
-            identifiers={(DOMAIN, fixture_identifier)},
-            name=self._fixture_name,
-            parent_device_id=controller.device_id,
-        )
+        if ChildDeviceInfo is not None:
+            self._attr_device_info = ChildDeviceInfo(
+                identifiers={(DOMAIN, fixture_identifier)},
+                name=self._fixture_name,
+                parent_device_id=controller.device_id,
+            )
+        else:
+            # Backwards-compatible device hierarchy for Core versions that
+            # predate ChildDeviceInfo. The entity platform supplies subentry
+            # ownership when it registers this device.
+            self._attr_device_info = {
+                "identifiers": {(DOMAIN, fixture_identifier)},
+                "name": self._fixture_name,
+                "via_device": (DOMAIN, controller.identifier),
+            }
         detail = fixture.get("detail") or {}
         reported_min = self._valid_kelvin(detail.get("minColorTemp"))
         reported_max = self._valid_kelvin(detail.get("maxColorTemp"))
