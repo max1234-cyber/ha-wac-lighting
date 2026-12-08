@@ -8,9 +8,8 @@ from datetime import timedelta
 from aiohttp import ClientError
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import UpdateFailed
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.wac_lighting.const import CONF_HOST, CONF_MAC, CONF_PORT, DOMAIN
+from custom_components.wac_lighting.const import DOMAIN
 from custom_components.wac_lighting.coordinator import WACApi, WACDataUpdateCoordinator
 
 
@@ -91,11 +90,7 @@ async def test_post_describes_scm_communication_error(session):
 
 
 async def test_coordinator_polls_every_60_seconds(hass):
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data={CONF_HOST: "host", CONF_PORT: 80, CONF_MAC: "00:11:22:33:44:55"},
-    )
-    coordinator = WACDataUpdateCoordinator(hass, entry)
+    coordinator = WACDataUpdateCoordinator(hass, "host", 80)
     assert coordinator.update_interval == timedelta(seconds=60)
 
 
@@ -162,11 +157,7 @@ async def test_read_fixture_raises_when_address_missing(session):
 
 
 async def test_coordinator_maps_fixture_addresses_and_skips_bad_values(hass):
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data={CONF_HOST: "host", CONF_PORT: 80, CONF_MAC: "00:11:22:33:44:55"},
-    )
-    coordinator = WACDataUpdateCoordinator(hass, entry)
+    coordinator = WACDataUpdateCoordinator(hass, "host", 80)
     coordinator.api.list_fixtures = AsyncMock(
         return_value=[{"addr": "1", "type": 0}, {"addr": "bad"}, {"type": 2}]
     )
@@ -175,11 +166,7 @@ async def test_coordinator_maps_fixture_addresses_and_skips_bad_values(hass):
 
 
 async def test_coordinator_wraps_update_errors(hass):
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data={CONF_HOST: "host", CONF_PORT: 80, CONF_MAC: "00:11:22:33:44:55"},
-    )
-    coordinator = WACDataUpdateCoordinator(hass, entry)
+    coordinator = WACDataUpdateCoordinator(hass, "host", 80)
     coordinator.api.list_fixtures = AsyncMock(side_effect=HomeAssistantError("offline"))
     with pytest.raises(UpdateFailed, match="offline"):
         await coordinator._async_update_data()
