@@ -201,7 +201,10 @@ async def test_new_location_name_defaults_to_location_id(hass):
     }
     result = await flow.async_step_confirm()
     assert result["type"] is FlowResultType.FORM
-    assert result["data_schema"].schema[vol.Optional("location_name", default="loc-new")] is str
+    location_name_key = next(
+        key for key in result["data_schema"].schema if key.schema == "location_name"
+    )
+    assert location_name_key.default() == "loc-new"
 
 
 async def test_existing_location_confirmation_hides_location_name(hass):
