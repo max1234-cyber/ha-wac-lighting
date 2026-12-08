@@ -19,7 +19,7 @@ from .const import (
 )
 from .coordinator import WACDataUpdateCoordinator
 
-PLATFORMS = ["light", "button"]
+PLATFORMS = ["light"]
 _LOGGER = logging.getLogger(__name__)
 
 
