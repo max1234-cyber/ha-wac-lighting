@@ -51,6 +51,9 @@ _METADATA_FIELDS: dict[str, tuple[tuple[str, ...], str]] = {
         "Hardware version",
     ),
     "model": (("model", "devicemodel", "hardwaremodel"), "Model"),
+    "total_sends": (("totalsendtimesm", "totalsendtimes", "totalsends"), "Total sends"),
+    "send_failures": (("sendfailtimes", "sendfailures", "failedsends"), "Send failures"),
+    "total_receives": (("totalreceivetimes", "totalreceives"), "Total receives"),
 }
 
 
@@ -177,6 +180,9 @@ class WACControllerMetadataSensor(WACControllerEntity):
             "protocol_version": "mdi:code-braces",
             "hardware_version": "mdi:memory",
             "model": "mdi:devices",
+            "total_sends": "mdi:upload-network",
+            "send_failures": "mdi:alert-network",
+            "total_receives": "mdi:download-network",
         }[field]
 
     @property
