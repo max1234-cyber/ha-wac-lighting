@@ -1,11 +1,15 @@
 """WAC Lighting integration."""
 from __future__ import annotations
+
+import logging
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from .const import CONF_FIRMWARE_VERSION, CONF_HOST, CONF_MAC, CONF_PORT, DOMAIN, MANUFACTURER, MODEL
 from .coordinator import WACDataUpdateCoordinator
 PLATFORMS = ["light"]
+_LOGGER = logging.getLogger(__name__)
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Set up the WAC Lighting integration."""
@@ -26,9 +30,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         reported_name = device_info.get("deviceName")
         if isinstance(reported_name, str) and reported_name.strip():
             device_name = reported_name.strip()
-    except Exception:  # Keep setup working if older firmware lacks this query.
-        import logging
-        logging.getLogger(__name__).debug(
+    except HomeAssistantError:  # Keep setup working if the query is unavailable.
+        _LOGGER.debug(
             "Could not read WAC device name from %s; using config entry title",
             host,
             exc_info=True,
