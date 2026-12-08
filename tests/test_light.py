@@ -144,7 +144,7 @@ def test_group_light_aggregates_state_and_has_group_icon(entry, coordinator):
     assert entity.icon == "mdi:lightbulb-group"
     assert entity.is_on is True
     assert entity.brightness == 191
-    assert entity.supported_color_modes == [ColorMode.BRIGHTNESS]
+    assert set(entity.supported_color_modes) == {ColorMode.BRIGHTNESS}
 
 
 def test_group_light_computes_union_of_member_capabilities(entry, coordinator):
