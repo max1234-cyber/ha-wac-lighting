@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.const import CONF_HOST, CONF_MAC, CONF_NAME, CONF_PORT
-from homeassistant.data_entry_flow import FlowResultType, SOURCE_USER
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -226,7 +226,7 @@ async def _run_controller_subentry(hass, user_input, *, post_mock=None):
     manager = hass.config_entries.subentries
     result = await manager.async_init(
         (entry.entry_id, "controller"),
-        context={"source": SOURCE_USER},
+        context={"source": "user"},
     )
     if post_mock is None:
         return await manager.async_configure(result["flow_id"], user_input)
