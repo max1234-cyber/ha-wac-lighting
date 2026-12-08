@@ -102,12 +102,14 @@ async def test_setup_entry_creates_controller_fixture_and_group_entities(
     assert controller.manufacturer == "WAC Lighting"
     assert controller.model == "ColorScaping Transformer"
 
-    fixture = registry.async_get_child_device_by_identifier(
-        (DOMAIN, f"{MAC}_fixture_1"), entry.entry_id
+    fixture_identifier = (DOMAIN, f"{MAC}_fixture_1")
+    fixture = next(
+        (device for device in registry.devices.values() if fixture_identifier in device.identifiers),
+        None,
     )
     assert fixture is not None
     assert fixture.name == "Path lights"
-    assert fixture.parent_device_id == controller.id
+    assert fixture.via_device_id == controller.id
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.entry_id not in hass.data[DOMAIN]
