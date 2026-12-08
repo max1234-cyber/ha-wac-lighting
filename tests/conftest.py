@@ -1,6 +1,10 @@
 """Shared test configuration."""
 from __future__ import annotations
 
+import json
+from pathlib import Path
+from unittest.mock import MagicMock
+
 import pytest
 
 
@@ -13,8 +17,12 @@ def auto_enable_custom_integrations(enable_custom_integrations):
     yield
 
 
-import json
-from pathlib import Path
+@pytest.fixture
+def session():
+    """Provide a mock aiohttp session for WAC API tests."""
+    value = MagicMock()
+    value.post = MagicMock()
+    return value
 
 
 @pytest.fixture
