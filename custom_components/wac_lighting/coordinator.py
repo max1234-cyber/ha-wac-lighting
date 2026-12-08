@@ -25,19 +25,36 @@ class WACApi:
     def __init__(self, session: ClientSession, host: str, port: int) -> None:
         self._session = session
         self._url = f"http://{host}:{port}"
+        self._request_lock = asyncio.Lock()
 
     async def post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Send a JSON request to the transformer."""
         url = f"{self._url}{path}"
         _LOGGER.debug("WAC API request: POST %s payload=%s", url, payload)
         try:
-            async with self._session.post(url, json=payload, timeout=ClientTimeout(total=10)) as response:
-                if response.status >= 400:
-                    body = await response.text()
-                    _LOGGER.error("WAC API HTTP error: POST %s returned HTTP %s; body=%s", url, response.status, body)
-                    response.raise_for_status()
-                data = await response.json(content_type=None)
-                _LOGGER.debug("WAC API response: POST %s HTTP %s body=%s", url, response.status, data)
+            # One REST connection fronts a shared SCM/fixture bus. Serialize
+            # every operation, including polling and control requests, so a
+            # state read cannot overlap a write or another inventory read.
+            async with self._request_lock:
+                async with self._session.post(
+                    url, json=payload, timeout=ClientTimeout(total=10)
+                ) as response:
+                    if response.status >= 400:
+                        body = await response.text()
+                        _LOGGER.error(
+                            "WAC API HTTP error: POST %s returned HTTP %s; body=%s",
+                            url,
+                            response.status,
+                            body,
+                        )
+                        response.raise_for_status()
+                    data = await response.json(content_type=None)
+                    _LOGGER.debug(
+                        "WAC API response: POST %s HTTP %s body=%s",
+                        url,
+                        response.status,
+                        data,
+                    )
         except asyncio.TimeoutError as err:
             _LOGGER.error("WAC API request timed out: POST %s: %s", url, err)
             raise HomeAssistantError("WAC API request timed out") from err
