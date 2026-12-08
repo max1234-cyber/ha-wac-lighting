@@ -447,7 +447,7 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
     ) -> None:
         super().__init__(coordinator)
         self._address = address
-        self._group_name = str(group.get("name") or f"Lighting group {address}")
+        self._group_name = f"{controller.title} · {group.get('name') or f'Lighting group {address}'}"
         self._members = members
         self._attr_unique_id = f"{controller.identifier}_group_{address}"
         self._attr_device_info = {
