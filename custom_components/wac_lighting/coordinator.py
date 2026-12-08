@@ -46,7 +46,7 @@ class WACApi:
                     "WAC API response: POST %s HTTP %s body=%s",
                     url, response.status, data,
                 )
-        except asyncio.TimeoutError as err:
+        except TimeoutError as err:
             raise HomeAssistantError("WAC API request timed out") from err
         except ClientError as err:
             raise HomeAssistantError(f"WAC API request failed: {err}") from err
