@@ -79,6 +79,14 @@ def _controller_name(device_info: Mapping[str, Any], fallback: str) -> str:
     return name or fallback
 
 
+def _controller_subentry_title(data: Mapping[str, Any]) -> str:
+    """Return a concise stable label for the controller configuration subentry."""
+    mac = str(data.get(CONF_MAC) or "").replace(":", "").replace("-", "")
+    if len(mac) == 12:
+        return f"Controller {mac[-4:]}"
+    return f"Controller at {data[CONF_HOST]}"
+
+
 def _controller_data(host: str, port: int, name: str, properties: Mapping[str, Any] | None = None,
                      mac: str | None = None) -> dict[str, Any]:
     """Build the stored controller configuration."""
@@ -100,7 +108,7 @@ def _subentry_data(data: Mapping[str, Any]) -> dict[str, Any]:
     """Return a ConfigSubentry data dictionary."""
     return {
         "subentry_type": SUBENTRY_TYPE_CONTROLLER,
-        "title": str(data[CONF_NAME]),
+        "title": _controller_subentry_title(data),
         "data": dict(data),
         "unique_id": _controller_unique_id(data),
     }
@@ -135,7 +143,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(INSTALLATION_UNIQUE_ID)
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
-                    title=data[CONF_NAME],
+                    title="WAC Lighting",
                     data={},
                     subentries=[_subentry_data(data)],
                 )
@@ -217,7 +225,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 ConfigSubentry(
                     data=MappingProxyType(data),
                     subentry_type=SUBENTRY_TYPE_CONTROLLER,
-                    title=name,
+                    title=_controller_subentry_title(data),
                     unique_id=unique_id,
                 ),
             )
@@ -235,7 +243,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Confirm the first discovered controller and installation."""
         if user_input is not None:
             return self.async_create_entry(
-                title=self._discovered[CONF_NAME],
+                title="WAC Lighting",
                 data={},
                 subentries=[_subentry_data(self._discovered)],
             )
@@ -275,7 +283,7 @@ class WACControllerSubentryFlow(ConfigSubentryFlow):
                 name = _controller_name(device_info, fallback_name)
                 data = _controller_data(host, port, name, mac=mac)
                 return self.async_create_entry(
-                    title=name, data=data, unique_id=_controller_unique_id(data)
+                    title=_controller_subentry_title(data), data=data, unique_id=_controller_unique_id(data)
                 )
         return self.async_show_form(
             step_id="user",
@@ -319,7 +327,7 @@ class WACControllerSubentryFlow(ConfigSubentryFlow):
                     return self.async_update_and_abort(
                         entry,
                         subentry,
-                        title=name,
+                        title=_controller_subentry_title(data),
                         data=data,
                         unique_id=subentry.unique_id,
                     )
