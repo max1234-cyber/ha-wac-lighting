@@ -486,3 +486,33 @@ def test_installation_group_adds_members_and_recomputes_capabilities():
     }
     assert entity.min_color_temp_kelvin == 2800
     assert entity.max_color_temp_kelvin == 6200
+
+
+
+def test_native_group_membership_and_capabilities_refresh_in_place(entry, coordinator):
+    coordinator.data = {
+        1: {"addr": 1, "type": 0, "state": {}},
+        2: {
+            "addr": 2,
+            "type": 2,
+            "detail": {"minColorTemp": 2800, "maxColorTemp": 6200},
+            "state": {},
+        },
+    }
+    entity = WACGroupLight(
+        coordinator, entry, 9, {"name": "Front yard"}, [1]
+    )
+    original_unique_id = entity.unique_id
+
+    entity.set_members([1, 2])
+
+    assert entity.unique_id == original_unique_id
+    assert entity._members == [1, 2]
+    assert set(entity.supported_color_modes) == {
+        ColorMode.COLOR_TEMP, ColorMode.RGB
+    }
+    assert entity.min_color_temp_kelvin == 2800
+    assert entity.max_color_temp_kelvin == 6200
+
+    entity.set_members([1])
+    assert set(entity.supported_color_modes) == {ColorMode.BRIGHTNESS}
