@@ -92,7 +92,7 @@ async def test_first_zeroconf_discovery_creates_installation_with_mdns_name(hass
     result = await flow.async_step_confirm({})
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Garden East"
+    assert result["title"] == "WAC Lighting"
     assert result["data"] == {}
     assert result["subentries"][0]["subentry_type"] == "controller"
     assert result["subentries"][0]["title"] == "Garden East"
@@ -133,7 +133,7 @@ async def test_second_zeroconf_discovery_adds_named_controller_subentry(hass):
     assert result["reason"] == "controller_added"
     add_subentry.assert_called_once()
     added = add_subentry.call_args.args[1]
-    assert added.title == "Garden West"
+    assert added.title == "Controller 2A50"
     assert added.data[CONF_HOST] == "10.1.8.64"
     assert added.data[CONF_MAC] == "08:A6:F7:6C:2A:50"
 
@@ -194,10 +194,10 @@ async def test_manual_flow_creates_parent_with_first_controller_subentry(hass):
         )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "API Controller Name"
+    assert result["title"] == "WAC Lighting"
     assert result["data"] == {}
     controller = result["subentries"][0]
-    assert controller["title"] == "API Controller Name"
+    assert controller["title"] == "Controller 2A50"
     assert controller["data"][CONF_HOST] == "10.1.8.70"
     assert controller["data"][CONF_MAC] == "08:A6:F7:6C:2A:50"
 
@@ -256,7 +256,7 @@ async def test_controller_subentry_flow_adds_another_controller(hass):
         )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "API Controller Name"
+    assert result["title"] == "Controller 2A4D"
     assert result["data"][CONF_HOST] == "10.1.8.65"
     assert result["unique_id"] == "08:A6:F7:6C:2A:4D"
 
