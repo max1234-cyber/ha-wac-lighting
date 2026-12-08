@@ -449,7 +449,10 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         if ATTR_RGB_COLOR in kwargs and ColorMode.RGB in self._attr_supported_color_modes:
             red, green, blue = kwargs[ATTR_RGB_COLOR]
             state.update({"red": red, "green": green, "blue": blue, "requestedMode": 2})
-        if ATTR_COLOR_TEMP_KELVIN in kwargs and ColorMode.COLOR_TEMP in self._attr_supported_color_modes:
+        if (
+            ATTR_COLOR_TEMP_KELVIN in kwargs
+            and ColorMode.COLOR_TEMP in self._attr_supported_color_modes
+        ):
             kelvin = kwargs[ATTR_COLOR_TEMP_KELVIN]
             tunable = [
                 item for item in self._member_fixtures
