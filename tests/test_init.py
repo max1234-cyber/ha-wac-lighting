@@ -99,8 +99,8 @@ async def test_setup_entry_creates_controller_fixture_and_group_entities(
 
     assert hass.states.get("light.path_lights").state == "on"
     assert "light.controller_internal_name_front_yard" in hass.states.async_entity_ids()
-    assert "sensor.controller_2a4c_connection" in hass.states.async_entity_ids()
-    assert hass.states.get("sensor.controller_2a4c_connection").state == "Connected"
+    assert "sensor.controller_internal_name_connection" in hass.states.async_entity_ids()
+    assert hass.states.get("sensor.controller_internal_name_connection").state == "Connected"
 
     registry = dr.async_get(hass)
     controller = next(
