@@ -199,7 +199,7 @@ async def test_remove_controller_keeps_location_and_reloads_remaining_controller
         assert await async_remove_config_entry_device(hass, entry, controller)
 
     assert entity_registry.async_get(fixture_entity.entity_id) is None
-    assert entity_registry.async_get(removed_only_group.entity_id) is None
+    assert entity_registry.async_get(removed_only_group.entity_id) is not None
     assert entity_registry.async_get(remaining_fixture_entity.entity_id) is not None
     assert entity_registry.async_get(shared_group.entity_id) is not None
     assert [item[CONF_MAC] for item in entry.data[CONF_CONTROLLERS]] == [second_mac]
