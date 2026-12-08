@@ -105,14 +105,26 @@ async def test_setup_entry_creates_controller_fixture_and_group_entities(
     assert hass.states.get("sensor.garden_east_connection").state == "Connected"
 
     registry = dr.async_get(hass)
-    controller = registry.async_get_device_by_identifier((DOMAIN, MAC), entry.entry_id)
+    controller = next(
+        (
+            device
+            for device in registry.devices.values()
+            if (DOMAIN, MAC) in device.identifiers
+        ),
+        None,
+    )
     assert controller is not None
     assert controller.name == "Garden East"  # mDNS subentry title wins over API name
     assert controller.manufacturer == "WAC Lighting"
     assert controller.model == "ColorScaping Transformer"
 
-    fixture = registry.async_get_child_device_by_identifier(
-        (DOMAIN, f"{MAC}_fixture_1"), entry.entry_id
+    fixture = next(
+        (
+            device
+            for device in registry.devices.values()
+            if (DOMAIN, f"{MAC}_fixture_1") in device.identifiers
+        ),
+        None,
     )
     assert fixture is not None
     assert fixture.name == "Path lights"
