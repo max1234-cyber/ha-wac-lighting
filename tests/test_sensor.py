@@ -1,5 +1,5 @@
 """Tests for WAC controller diagnostic sensors."""
-from __future__ import annotations
+from __future__ import annotations  # noqa: I001
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -7,10 +7,10 @@ from custom_components.wac_lighting.const import (
     CONF_CONTROLLERS,
     CONF_FIRMWARE_VERSION,
     CONF_HOST,
-    CONF_PORT,
     CONF_LOCATION_ID,
     CONF_MAC,
     CONF_NAME,
+    CONF_PORT,
     CONF_PROTOCOL_VERSION,
     DOMAIN,
 )
