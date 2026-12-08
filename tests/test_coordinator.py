@@ -77,7 +77,7 @@ async def test_post_wraps_json_error(session):
     response = MockResponse({})
     response.json = AsyncMock(side_effect=ValueError("invalid json"))
     session.post.return_value = response
-    with pytest.raises(HomeAssistantError, match="WAC API request failed"):
+    with pytest.raises(HomeAssistantError, match="WAC API returned invalid JSON"):
         await WACApi(session, "host", 80).post("/fixture", {})
 
 
