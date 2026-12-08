@@ -29,7 +29,7 @@ async def test_device_info_uses_device_query(session, wac_api_response):
 
     result = await WACApi(session, "192.0.2.10", 80).read_device_info()
 
-    assert result["deviceName"] == "Test ColorScaping Controller"
+    assert result["deviceName"] == "Sample Garden Controller"
     assert session.post.call_args.kwargs["json"] == {"query": True}
 
 
