@@ -2,6 +2,7 @@
 from __future__ import annotations
 import asyncio
 import logging
+from datetime import timedelta
 from typing import Any
 from aiohttp import ClientError, ClientSession, ClientTimeout
 from homeassistant.core import HomeAssistant
@@ -10,6 +11,10 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from .const import CONF_HOST, CONF_PORT, DOMAIN
 _LOGGER = logging.getLogger(__name__)
+
+WAC_ERROR_CODES = {
+    "-6": "SCM communication error (STRUT_SCM_COMM_ERROR)",
+}
 
 class WACApi:
     """Small client for the WAC local REST API."""
@@ -64,9 +69,10 @@ class WACApi:
                 result if result is not None else "missing result",
                 data,
             )
+            error_code = str(result) if result is not None else None
+            description = WAC_ERROR_CODES.get(error_code, error_code or "missing result")
             raise HomeAssistantError(
-                f"WAC API action {payload.get('action')} failed: "
-                f"{result if result is not None else 'missing result'}"
+                f"WAC API action {payload.get('action')} failed: {description}"
             )
         return data
 
@@ -148,7 +154,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]])
     def __init__(self, hass: HomeAssistant, entry) -> None:
         self.api = WACApi(async_get_clientsession(hass), entry.data[CONF_HOST], entry.data[CONF_PORT])
         self.groups: dict[int, dict[str, Any]] = {}
-        super().__init__(hass, _LOGGER, name=DOMAIN, update_interval=None)
+        super().__init__(hass, _LOGGER, name=DOMAIN, update_interval=timedelta(seconds=60))
 
     async def _async_update_data(self) -> dict[int, dict[str, Any]]:
         """Fetch fixture list and details."""
