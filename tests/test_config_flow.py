@@ -4,6 +4,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, patch
 
 import pytest
+import voluptuous as vol
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -58,7 +59,7 @@ async def test_prepare_controller_uses_location_id_and_api_mac(hass):
 
     assert flow._location_id == "location-west"
     assert flow._controller[CONF_MAC] == "08:A6:F7:6C:2A:4C"
-    assert flow._controller[CONF_NAME] == "West Controller"
+    assert flow._controller[CONF_NAME] == "WAC_CS_6C2A4C"
 
 
 async def test_prepare_controller_requires_location_id(hass):
@@ -84,6 +85,7 @@ async def test_zeroconf_flow_queries_controller_and_shows_confirmation(hass):
             },
             "ip_address": "10.1.8.64",
             "port": 80,
+            "name": "WAC_CS_6C2A4C._easylink._tcp.local.",
         },
     )()
     with patch.object(
@@ -124,7 +126,7 @@ async def test_confirm_creates_one_location_entry(hass):
     with patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
         flow, "_abort_if_unique_id_configured"
     ):
-        result = await flow.async_step_confirm({})
+        result = await flow.async_step_confirm({"location_name": "Main Residence"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Main Residence"
     assert result["data"][CONF_LOCATION_ID] == "loc-1"
@@ -175,8 +177,59 @@ async def test_manual_flow_queries_and_adds_controller(hass):
         ):
             result = await flow.async_step_user({
                 CONF_HOST: "10.1.8.64", CONF_PORT: 80,
+            })
+            assert result["type"] is FlowResultType.FORM
+            assert result["step_id"] == "confirm"
+            result = await flow.async_step_confirm({
                 "location_name": "West Residence",
             })
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "West Residence"
     assert result["data"][CONF_LOCATION_ID] == "loc-2"
+
+
+
+async def test_new_location_name_defaults_to_location_id(hass):
+    flow = WACLightingConfigFlow()
+    flow.hass = hass
+    flow._context = {}
+    flow._location_id = "loc-new"
+    flow._controller_name = "WAC_CS_6C2A4C"
+    flow._controller = {
+        CONF_MAC: "08:A6:F7:6C:2A:4C",
+        CONF_NAME: "WAC_CS_6C2A4C",
+    }
+    result = await flow.async_step_confirm()
+    assert result["type"] is FlowResultType.FORM
+    assert result["data_schema"].schema[vol.Optional("location_name", default="loc-new")] is str
+
+
+async def test_existing_location_confirmation_hides_location_name(hass):
+    existing = MockConfigEntry(
+        domain=DOMAIN,
+        title="Main Residence",
+        data={
+            CONF_LOCATION_ID: "loc-1",
+            CONF_CONTROLLERS: [{
+                "host": "10.1.8.63", "port": 80,
+                CONF_MAC: "08:A6:F7:6C:2A:80", CONF_NAME: "West",
+            }],
+        },
+        version=1,
+    )
+    existing.add_to_hass(hass)
+    flow = WACLightingConfigFlow()
+    flow.hass = hass
+    flow._context = {}
+    flow._location_id = "loc-1"
+    flow._controller_name = "East"
+    flow._controller = {
+        "host": "10.1.8.64", "port": 80,
+        CONF_MAC: "08:A6:F7:6C:2A:4C", CONF_NAME: "East",
+    }
+    result = await flow.async_step_confirm()
+    assert result["type"] is FlowResultType.FORM
+    assert "location_name" not in {
+        key.schema for key in result["data_schema"].schema
+    }
+    assert result["description_placeholders"]["location_name"] == "Main Residence"
