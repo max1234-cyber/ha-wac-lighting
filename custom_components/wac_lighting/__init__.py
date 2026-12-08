@@ -62,9 +62,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 exc_info=True,
             )
 
-        # Keep the mDNS/subentry title as the display name. The controller's
-        # internal MyWAC name is retained as metadata rather than overwriting it.
-        device_name = title or host
+        # The controller's own name from POST /device {"query": true} is
+        # authoritative for the HA device. Fall back to the discovered/configured
+        # subentry title when the API metadata is unavailable.
+        api_name = str(coordinator.device_info.get("deviceName") or "").strip()
+        device_name = api_name or title or host
         device_kwargs: dict[str, Any] = {
             "config_entry_id": entry.entry_id,
             "identifiers": {(DOMAIN, identifier)},
@@ -82,6 +84,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if subentry_id is not None:
             device_kwargs["config_subentry_id"] = subentry_id
         device = device_registry.async_get_or_create(**device_kwargs)
+        # Existing registry devices must also pick up a changed API-reported name.
+        device = device_registry.async_update_device(device.id, name=device_name)
 
         controllers.append(
             WACControllerRuntime(
