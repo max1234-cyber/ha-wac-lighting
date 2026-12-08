@@ -1,6 +1,7 @@
 """Set up the WAC Lighting installation."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -104,7 +105,13 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload the installation platforms and coordinators."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
-        hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
+        installation: WACInstallationRuntime | None = hass.data.get(DOMAIN, {}).pop(
+            entry.entry_id, None
+        )
+        if installation is not None:
+            await asyncio.gather(
+                *(controller.coordinator.async_shutdown() for controller in installation.controllers)
+            )
     return unload_ok
 
 
