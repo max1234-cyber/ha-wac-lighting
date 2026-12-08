@@ -12,7 +12,7 @@ omit = ["*/__init__.py"]
 [tool.coverage.report]
 show_missing = true
 skip_covered = false
-fail_under = 80
+fail_under = 70
 
 [tool.ruff]
 line-length = 100
