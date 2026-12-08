@@ -12,12 +12,12 @@ The integration is an early implementation and should be tested against the actu
 
 ## Installation and controller discovery
 
-- The first controller discovered through `_easylink._tcp.local.` creates the installation. Its controller name comes from the mDNS service-instance name, rather than the generic integration name or the controller's internal API name.
+- The first controller discovered through `_easylink._tcp.local.` creates the installation. The mDNS service-instance name identifies the discovered controller and is used as a fallback; the Home Assistant controller device name comes from the controller's `deviceName` field returned by POST `/device` with `{"query": true}`.
 - Additional compatible WAC controllers discovered on the same Home Assistant instance are added as controller subentries to the existing installation.
 - The installation can also be created manually by entering the first controller's host and port. Additional controllers can be added or reconfigured from the installation's configuration page.
 - The TXT property `Protocol=com.waclighting.strut` is used to identify supported devices. MAC address, firmware version, protocol version, service host, and service port are retained where advertised.
 
-The controller name shown in the device registry follows the mDNS/subentry name. The controller's own `/device` name is exposed as a diagnostic sensor instead of replacing the advertised name.
+The controller device name shown in the Home Assistant device registry follows the controller's API-reported `deviceName`. The mDNS/subentry name remains the fallback when the API does not return a usable name; the reported name is also available as a diagnostic sensor.
 
 ## Devices and entities
 
