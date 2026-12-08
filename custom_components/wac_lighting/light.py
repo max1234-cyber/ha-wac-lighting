@@ -18,11 +18,13 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-ChildDeviceInfo = getattr(device_registry, "ChildDeviceInfo", None)
 
 from .const import DOMAIN
 from .coordinator import WACDataUpdateCoordinator
 from .runtime import WACControllerRuntime, WACInstallationRuntime
+
+ChildDeviceInfo = getattr(device_registry, "ChildDeviceInfo", None)
+
 _LOGGER = logging.getLogger(__name__)
 TYPE_SINGLE_COLOR = 0
 TYPE_TUNABLE_WHITE = 1
