@@ -1,10 +1,11 @@
 {
   "config": {
     "abort": {
-      "already_configured": "This transformer is already configured.",
+      "already_configured": "This controller or installation is already configured.",
       "invalid_mac": "The discovered device did not advertise a valid MAC address.",
       "no_options": "There are no configurable options yet.",
-      "not_supported": "The discovered service is not a supported WAC Lighting device."
+      "not_supported": "The discovered service is not a supported WAC Lighting device.",
+      "controller_added": "The discovered controller was added to the existing WAC installation."
     },
     "error": {
       "cannot_connect": "Could not connect to a WAC transformer at this address. Check the IP address, port, network access, and that the WAC API is responding.",
@@ -12,17 +13,50 @@
     },
     "step": {
       "user": {
-        "description": "Enter the transformer's IP address or hostname and port. A MAC address is optional; if omitted, the network address is used as the device identifier. The integration will test the WAC API before adding it.",
+        "description": "Enter the first controller's IP address or hostname and port. The optional name is used as its display name. Additional controllers can be discovered automatically or added from the installation's configuration page.",
         "data": {
           "host": "IP address or hostname",
           "port": "Port",
-          "mac": "MAC address (optional)"
+          "mac": "MAC address (optional)",
+          "name": "Controller name (optional; defaults to the mDNS name when discovered)"
         },
-        "title": "Add WAC ColorScaping transformer"
+        "title": "Add WAC ColorScaping installation"
       },
       "confirm": {
         "description": "Add the WAC ColorScaping transformer **{name}** at **{host}**? MAC address: **{mac}**.",
         "title": "Discovered WAC ColorScaping transformer"
+      }
+    }
+  },
+  "config_subentries": {
+    "controller": {
+      "entry_type": "WAC controller",
+      "initiate_flow": {
+        "user": "Add controller",
+        "reconfigure": "Reconfigure controller"
+      },
+      "step": {
+        "user": {
+          "title": "Add WAC controller",
+          "description": "Add another physical controller to this WAC installation. The controller will be polled independently.",
+          "data": {
+            "host": "IP address or hostname",
+            "port": "Port",
+            "mac": "MAC address (optional)",
+            "name": "Controller name (optional)"
+          }
+        },
+        "reconfigure": {
+          "title": "Reconfigure WAC controller",
+          "description": "Update this controller's address or display name."
+        }
+      },
+      "error": {
+        "cannot_connect": "Could not connect to a WAC transformer at this address. Check the IP address, port, network access, and WAC API.",
+        "invalid_mac": "Enter a valid 12-digit MAC address."
+      },
+      "abort": {
+        "already_configured": "This controller is already part of this installation."
       }
     }
   }
