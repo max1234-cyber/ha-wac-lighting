@@ -31,6 +31,9 @@ class MockResponse:
     async def json(self, content_type=None):
         return self.body
 
+    async def text(self):
+        return str(self.body)
+
 
 @pytest.fixture
 def session():
