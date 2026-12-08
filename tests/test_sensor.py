@@ -1,0 +1,109 @@
+"""Tests for WAC controller diagnostic sensors."""
+from __future__ import annotations
+
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.wac_lighting.const import (
+    CONF_CONTROLLERS,
+    CONF_FIRMWARE_VERSION,
+    CONF_LOCATION_ID,
+    CONF_MAC,
+    CONF_NAME,
+    CONF_PROTOCOL_VERSION,
+    DOMAIN,
+)
+from custom_components.wac_lighting.coordinator import WACDataUpdateCoordinator
+from custom_components.wac_lighting.sensor import (
+    WACControllerMetadataSensor,
+    WACControllerStatusSensor,
+)
+
+
+def _controller():
+    return {
+        CONF_MAC: "00:11:22:33:44:55",
+        CONF_NAME: "Garden controller",
+        "host": "192.0.2.10",
+        CONF_FIRMWARE_VERSION: "01.04.0196",
+        CONF_PROTOCOL_VERSION: "1.2",
+    }
+
+
+def _coordinator(hass):
+    controller = _controller()
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_LOCATION_ID: "loc-1",
+            CONF_CONTROLLERS: [controller],
+        },
+        version=1,
+    )
+    return WACDataUpdateCoordinator(hass, entry), entry, controller
+
+
+async def test_signal_strength_sensor_reads_device_query_field(hass):
+    coordinator, entry, controller = _coordinator(hass)
+    mac = controller[CONF_MAC]
+    coordinator.controller_info[mac] = {"signalStrength": -63}
+
+    sensor = WACControllerMetadataSensor(
+        coordinator, entry, controller, "location-device", "signal_strength"
+    )
+
+    assert sensor.native_value == -63
+    assert sensor.extra_state_attributes["api_field"] == "signalStrength"
+
+
+async def test_firmware_and_protocol_sensors_use_config_fallback(hass):
+    coordinator, entry, controller = _coordinator(hass)
+
+    firmware = WACControllerMetadataSensor(
+        coordinator, entry, controller, "location-device", "firmware_version"
+    )
+    protocol = WACControllerMetadataSensor(
+        coordinator, entry, controller, "location-device", "protocol_version"
+    )
+
+    assert firmware.native_value == "01.04.0196"
+    assert protocol.native_value == "1.2"
+
+
+async def test_metadata_sensor_accepts_alternate_api_key_spelling(hass):
+    coordinator, entry, controller = _coordinator(hass)
+    coordinator.controller_info[controller[CONF_MAC]] = {
+        "RSSI": -70,
+        "hardware_ver": "rev-B",
+    }
+
+    signal = WACControllerMetadataSensor(
+        coordinator, entry, controller, "location-device", "signal_strength"
+    )
+    hardware = WACControllerMetadataSensor(
+        coordinator, entry, controller, "location-device", "hardware_version"
+    )
+
+    assert signal.native_value == -70
+    assert signal.extra_state_attributes["api_field"] == "RSSI"
+    assert hardware.native_value == "rev-B"
+
+
+async def test_connection_sensor_exposes_full_device_query(hass):
+    coordinator, entry, controller = _coordinator(hass)
+    coordinator.controller_info[controller[CONF_MAC]] = {
+        "deviceName": "Garden controller",
+        "signalStrength": -63,
+        "firmwareVersion": "01.04.0196",
+        "extraDiagnosticField": "reported-by-controller",
+    }
+
+    sensor = WACControllerStatusSensor(
+        coordinator, entry, controller, "location-device"
+    )
+
+    assert sensor.native_value == "online"
+    assert sensor.extra_state_attributes["device_info"]["signalStrength"] == -63
+    assert (
+        sensor.extra_state_attributes["device_info"]["extraDiagnosticField"]
+        == "reported-by-controller"
+    )
