@@ -4,6 +4,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from datetime import timedelta
 from aiohttp import ClientError
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import UpdateFailed
@@ -79,6 +80,23 @@ async def test_post_wraps_json_error(session):
     session.post.return_value = response
     with pytest.raises(HomeAssistantError, match="WAC API returned invalid JSON"):
         await WACApi(session, "host", 80).post("/fixture", {})
+
+
+async def test_post_describes_scm_communication_error(session):
+    session.post.return_value = MockResponse({"action": 4, "result": "-6"})
+    with pytest.raises(HomeAssistantError, match="SCM communication error"):
+        await WACApi(session, "host", 80).post(
+            "/fixture", {"action": 4, "addr": 123, "state": {"status": False}}
+        )
+
+
+async def test_coordinator_polls_every_60_seconds(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_HOST: "host", CONF_PORT: 80, CONF_MAC: "00:11:22:33:44:55"},
+    )
+    coordinator = WACDataUpdateCoordinator(hass, entry)
+    assert coordinator.update_interval == timedelta(seconds=60)
 
 
 async def test_list_fixtures_reads_addresses(session):
