@@ -10,6 +10,7 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
@@ -243,7 +244,19 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Confirm the discovered controller and allow friendly names."""
         existing_location = self._existing_location()
         if existing_location is not None:
+            # Prefer the current device name, including a user rename in HA.
+            location_device = dr.async_get(
+                self.hass
+            ).async_get_device_by_identifier(
+                (DOMAIN, f"location_{self._location_id}")
+            )
             self._location_name = (
+                (
+                    location_device.name_by_user or location_device.name
+                )
+                if location_device is not None
+                else None
+            ) or (
                 existing_location.title
                 or existing_location.data.get(CONF_LOCATION_NAME)
                 or self._location_id
