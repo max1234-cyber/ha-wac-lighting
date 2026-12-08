@@ -757,7 +757,10 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         if ATTR_RGB_COLOR in kwargs and ColorMode.RGB in self._attr_supported_color_modes:
             red, green, blue = kwargs[ATTR_RGB_COLOR]
             state.update({"red": red, "green": green, "blue": blue, "requestedMode": 2})
-        if ATTR_COLOR_TEMP_KELVIN in kwargs and ColorMode.COLOR_TEMP in self._attr_supported_color_modes:
+        if (
+            ATTR_COLOR_TEMP_KELVIN in kwargs
+            and ColorMode.COLOR_TEMP in self._attr_supported_color_modes
+        ):
             requested_kelvin = kwargs[ATTR_COLOR_TEMP_KELVIN]
             # The group API accepts the union of member control fields. Send both
             # tunable-white's step and RGBW's white/mixColorTemp representation
