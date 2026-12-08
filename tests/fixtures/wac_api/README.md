@@ -1,18 +1,18 @@
 # WAC API response fixtures
 
-These JSON files are deterministic test samples used to exercise the integration's
-REST client without a physical transformer.
+These JSON files are minimal, deterministic test samples for the fields the
+integration currently consumes or the tests explicitly verify.
 
-**Important provenance note:** these are sanitized, representative payloads based on
-the API shapes and fixture-state fields observed during development. They are not
-byte-for-byte captures of either installed controller. The sample fixture addresses,
-names, and controller address are intentionally synthetic. Do not treat them as a
-complete vendor schema.
+**Provenance:** samples are based on the API response shapes and fields observed
+during development, but they are not byte-for-byte captures from either installed
+controller. Addresses, names, and state values are anonymized replacements that
+preserve their data types and semantic roles. They are not a complete vendor schema.
 
-The action-4 control response fixture contains only `{"result": 0}`, matching the
-documented minimal success response. The actual action-4 response from the user's
-controller has not yet been captured; once available, it should be added as a separate
-hardware-capture fixture rather than silently replacing this documented sample.
+The fixtures intentionally omit unrelated response properties. Add a field only
+when production code consumes it or a test specifically needs to exercise it.
+The action-4 control response contains only `{"result": 0}`, reflecting the
+documented minimal success response; the actual response from the user's controller
+has not yet been captured.
 
 | File | API operation represented |
 |---|---|
