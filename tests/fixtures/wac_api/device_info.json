@@ -1,0 +1,10 @@
+{
+  "result": 0,
+  "deviceName": "Test ColorScaping Controller",
+  "systemType": "colorscaping",
+  "builtFor": "StrutHW",
+  "restVer": "1.40",
+  "nwkState": {
+    "ipAddr": "192.0.2.10"
+  }
+}
