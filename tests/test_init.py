@@ -42,7 +42,7 @@ async def test_setup_entry_creates_device_and_light(hass: HomeAssistant, aioclie
             ],
         },
     )
-    aioclient_mock.post("http://10.1.8.64:80/group", payload={"result": 0, "addr": [255, 10]})
+    aioclient_mock.post("http://10.1.8.64:80/group", json={"result": 0, "addr": [255, 10]})
     aioclient_mock.post(
         "http://10.1.8.64:80/group",
         payload={"result": 0, "group": [{"addr": 10, "name": "Front yard", "fixture": [1]}]},
