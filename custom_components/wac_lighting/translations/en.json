@@ -19,17 +19,15 @@
         "description": "Enter the controller's IP address or hostname. The integration queries /device to identify its WAC location and controller MAC address.",
         "data": {
           "host": "IP address or hostname",
-          "port": "Port",
-          "controller_name": "Controller display name (optional)",
-          "location_name": "Location display name (optional)"
+          "port": "Port"
         },
         "title": "Add WAC controller"
       },
       "confirm": {
-        "description": "Add controller **{controller_name}** to WAC location **{location_name}**?",
+        "description": "Controller **{controller_name}** will be added to WAC location **{location_name}**.",
         "data": {
           "controller_name": "Controller display name",
-          "location_name": "Location display name"
+          "location_name": "New location name"
         },
         "title": "Discovered WAC controller"
       }
