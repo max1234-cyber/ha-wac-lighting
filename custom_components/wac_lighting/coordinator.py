@@ -148,7 +148,11 @@ class WACApi:
         fixtures = response.get("fixture", [])
         if not isinstance(fixtures, list):
             raise HomeAssistantError("WAC fixture read did not contain a fixture list")
-        return [item for item in fixtures if isinstance(item, dict) and item.get("addr") is not None]
+        return [
+            item
+            for item in fixtures
+            if isinstance(item, dict) and item.get("addr") is not None
+        ]
 
     async def read_fixture(self, address: int) -> dict[str, Any]:
         """Read one fixture after a control response omits resulting state."""
