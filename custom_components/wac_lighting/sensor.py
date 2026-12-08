@@ -6,7 +6,7 @@ from typing import Any
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.device_registry import ChildDeviceInfo
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -32,7 +32,6 @@ async def async_setup_entry(
 ) -> None:
     """Create controller and fixture diagnostic sensors."""
     installation: WACInstallationRuntime = hass.data[DOMAIN][entry.entry_id]
-    device_registry = dr.async_get(hass)
 
     for controller in installation.controllers:
         controller_entities = [
@@ -54,15 +53,6 @@ async def async_setup_entry(
                 known_addresses.add(address)
                 fixture_name = str(fixture.get("name") or f"Fixture {address}")
                 identifier = f"{controller.identifier}_fixture_{address}"
-                child_kwargs: dict[str, Any] = {
-                    "config_entry_id": entry.entry_id,
-                    "identifiers": {(DOMAIN, identifier)},
-                    "name": fixture_name,
-                    "parent_device_id": controller.device_id,
-                }
-                if controller.subentry_id is not None:
-                    child_kwargs["config_subentry_id"] = controller.subentry_id
-                device_registry.async_get_or_create_child(**child_kwargs)
                 entities.append(WACFixtureDiagnosticSensor(controller, address, identifier))
             if entities:
                 async_add_entities(entities, config_subentry_id=controller.subentry_id)
@@ -121,7 +111,11 @@ class WACFixtureDiagnosticSensor(
         super().__init__(controller.coordinator)
         self._address = address
         self._attr_unique_id = f"{fixture_identifier}_diagnostics"
-        self._attr_device_info = {"identifiers": {(DOMAIN, fixture_identifier)}}
+        self._attr_device_info = ChildDeviceInfo(
+            identifiers={(DOMAIN, fixture_identifier)},
+            name=f"Fixture {address}",
+            parent_device_id=controller.device_id,
+        )
 
     @property
     def _fixture(self) -> dict[str, Any]:
