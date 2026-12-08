@@ -10,6 +10,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.wac_lighting.config_flow import (
     INSTALLATION_UNIQUE_ID,
+    WACControllerSubentryFlow,
     WACLightingConfigFlow,
     _device_name,
     _normalise_mac,
@@ -203,3 +204,54 @@ async def test_manual_flow_rejects_invalid_mac_without_connecting(hass):
     )
     assert result["type"] is FlowResultType.FORM
     assert result["errors"]["base"] == "invalid_mac"
+
+
+async def test_controller_subentry_flow_adds_another_controller(hass):
+    flow = WACControllerSubentryFlow()
+    flow.hass = hass
+    with patch.object(
+        WACApi,
+        "post",
+        new=AsyncMock(return_value={"result": 0, "addr": [1, 2]}),
+    ):
+        result = await flow.async_step_user(
+            {
+                CONF_HOST: "10.1.8.65",
+                CONF_PORT: 80,
+                CONF_MAC: "08-a6-f7-6c-2a-4d",
+                CONF_NAME: "Garden West",
+            }
+        )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Garden West"
+    assert result["data"][CONF_HOST] == "10.1.8.65"
+    assert result["unique_id"] == "08:A6:F7:6C:2A:4D"
+
+
+async def test_controller_subentry_flow_rejects_invalid_mac(hass):
+    flow = WACControllerSubentryFlow()
+    flow.hass = hass
+
+    result = await flow.async_step_user(
+        {CONF_HOST: "10.1.8.65", CONF_PORT: 80, CONF_MAC: "invalid"}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"][CONF_MAC] == "invalid_mac"
+
+
+async def test_controller_subentry_flow_reports_connection_error(hass):
+    flow = WACControllerSubentryFlow()
+    flow.hass = hass
+    with patch.object(
+        WACApi,
+        "post",
+        new=AsyncMock(side_effect=HomeAssistantError("offline")),
+    ):
+        result = await flow.async_step_user(
+            {CONF_HOST: "10.1.8.65", CONF_PORT: 80}
+        )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"]["base"] == "cannot_connect"
