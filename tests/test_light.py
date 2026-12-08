@@ -11,7 +11,6 @@ from homeassistant.components.light import (
     ColorMode,
 )
 
-from custom_components.wac_lighting.const import DOMAIN
 from custom_components.wac_lighting.runtime import WACControllerRuntime
 from custom_components.wac_lighting.light import (
     DEFAULT_MAX_KELVIN,
