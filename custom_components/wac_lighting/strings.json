@@ -9,7 +9,8 @@
     },
     "error": {
       "cannot_connect": "Could not connect to a WAC transformer at this address. Check the IP address, port, network access, and that the WAC API is responding.",
-      "invalid_mac": "Enter a valid 12-digit MAC address."
+      "invalid_mac": "The discovered device did not advertise a valid MAC address.",
+      "identity_mismatch": "The controller at this address reports a different MAC address. Check that you selected the same physical controller."
     },
     "step": {
       "user": {
@@ -17,7 +18,6 @@
         "data": {
           "host": "IP address or hostname",
           "port": "Port",
-          "mac": "MAC address (optional)",
           "name": "Controller name (optional; defaults to the mDNS name when discovered)"
         },
         "title": "Add WAC ColorScaping installation"
@@ -42,7 +42,6 @@
           "data": {
             "host": "IP address or hostname",
             "port": "Port",
-            "mac": "MAC address (optional)",
             "name": "Controller name (optional)"
           }
         },
@@ -53,7 +52,7 @@
       },
       "error": {
         "cannot_connect": "Could not connect to a WAC transformer at this address. Check the IP address, port, network access, and WAC API.",
-        "invalid_mac": "Enter a valid 12-digit MAC address."
+        "identity_mismatch": "The controller at this address reports a different MAC address. Check that you selected the same physical controller."
       },
       "abort": {
         "already_configured": "This controller is already part of this installation."
