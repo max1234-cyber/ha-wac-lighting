@@ -10,7 +10,14 @@ from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 
-from .const import CONF_FIRMWARE_VERSION, CONF_MAC, DOMAIN, MANUFACTURER, MODEL
+from .const import (
+    CONF_FIRMWARE_VERSION,
+    CONF_MAC,
+    DOMAIN,
+    INSTALLATION_DEVICE_IDENTIFIER,
+    MANUFACTURER,
+    MODEL,
+)
 from .coordinator import WACDataUpdateCoordinator
 from .runtime import WACControllerRuntime, WACInstallationRuntime
 
@@ -26,6 +33,22 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up all physical controllers in one logical installation."""
+    # Give the logical installation a stable, descriptive title independent of
+    # whichever controller happened to be discovered first.
+    if entry.title != "WAC Lighting":
+        hass.config_entries.async_update_entry(entry, title="WAC Lighting")
+
+    # Subentry titles identify the controller connection; the actual hardware
+    # device below uses the controller's API-reported deviceName.
+    for subentry in entry.subentries.values():
+        if subentry.subentry_type != "controller":
+            continue
+        mac = str(subentry.data.get(CONF_MAC) or "").replace(":", "").replace("-", "")
+        host = str(subentry.data.get(CONF_HOST) or "unknown")
+        subentry_title = f"Controller {mac[-4:]}" if len(mac) == 12 else f"Controller at {host}"
+        if subentry.title != subentry_title:
+            hass.config_entries.async_update_subentry(entry, subentry, title=subentry_title)
+
     controller_configs: list[tuple[str | None, str, str, dict[str, Any]]] = [
         (subentry.subentry_id, subentry.unique_id, subentry.title, dict(subentry.data))
         for subentry in entry.subentries.values()
@@ -34,6 +57,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     controllers: list[WACControllerRuntime] = []
     device_registry = dr.async_get(hass)
+    installation_device = device_registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, INSTALLATION_DEVICE_IDENTIFIER)},
+        manufacturer=MANUFACTURER,
+        model="ColorScaping Installation",
+        name="WAC Lighting Installation",
+    )
 
     for subentry_id, unique_id, title, data in controller_configs:
         host = str(data[CONF_HOST])
@@ -75,6 +105,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "name": device_name,
             "configuration_url": f"http://{host}:{port}",
             "serial_number": data.get(CONF_MAC),
+            "via_device": (DOMAIN, INSTALLATION_DEVICE_IDENTIFIER),
             "sw_version": (
                 data.get(CONF_FIRMWARE_VERSION)
                 or coordinator.device_info.get("fwVer")
