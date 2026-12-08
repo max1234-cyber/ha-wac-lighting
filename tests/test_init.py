@@ -138,16 +138,16 @@ async def test_remove_controller_keeps_location_and_reloads_remaining_controller
         identifiers={(DOMAIN, "location_location-1")},
         name="WAC Garden",
     )
-    controller = registry.async_get_or_create(
+    controller = registry.async_get_or_create_child(
         config_entry_id=entry.entry_id,
+        parent_device_id=location.id,
         identifiers={(DOMAIN, "controller_08:A6:F7:6C:2A:4C")},
-        via_device=(DOMAIN, "location_location-1"),
         name="Garden Controller",
     )
-    registry.async_get_or_create(
+    registry.async_get_or_create_child(
         config_entry_id=entry.entry_id,
+        parent_device_id=location.id,
         identifiers={(DOMAIN, f"controller_{second_mac}")},
-        via_device=(DOMAIN, "location_location-1"),
         name="Pool Controller",
     )
 
@@ -168,10 +168,15 @@ async def test_remove_last_controller_removes_location_config_entry(hass):
     entry = _entry()
     entry.add_to_hass(hass)
     registry = dr.async_get(hass)
-    controller = registry.async_get_or_create(
+    location = registry.async_get_or_create(
         config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "location_location-1")},
+        name="WAC Garden",
+    )
+    controller = registry.async_get_or_create_child(
+        config_entry_id=entry.entry_id,
+        parent_device_id=location.id,
         identifiers={(DOMAIN, "controller_08:A6:F7:6C:2A:4C")},
-        via_device=(DOMAIN, "location_location-1"),
         name="Garden Controller",
     )
 
