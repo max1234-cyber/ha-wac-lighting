@@ -10,9 +10,10 @@ preserve their data types and semantic roles. They are not a complete vendor sch
 
 The fixtures intentionally omit unrelated response properties. Add a field only
 when production code consumes it or a test specifically needs to exercise it.
-The action-4 control response contains only `{"result": 0}`, reflecting the
-documented minimal success response; the actual response from the user's controller
-has not yet been captured.
+The fixture `state.online` field is intentionally retained because the integration
+uses it to report each light's Home Assistant availability. The action-4 control
+response contains only `{"result": 0}`, reflecting the documented minimal success
+response; the actual response from the user's controller has not yet been captured.
 
 | File | API operation represented |
 |---|---|
