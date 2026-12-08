@@ -310,7 +310,7 @@ class WACControllerSubentryFlow(ConfigSubentryFlow):
                 if existing_mac and reported_mac and existing_mac != reported_mac:
                     errors["base"] = "identity_mismatch"
                 else:
-                    mac = existing_mac
+                    mac = existing_mac or reported_mac
                     name = str(user_input.get(CONF_NAME) or "").strip() or host
                     data = _controller_data(host, port, name, mac=mac)
                     return self.async_update_and_abort(
