@@ -7,6 +7,7 @@ import pytest
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from homeassistant.helpers import device_registry as dr
 
 from custom_components.wac_lighting.const import (
     CONF_CONTROLLERS,
@@ -240,3 +241,41 @@ async def test_existing_location_confirmation_hides_location_name(hass):
         key.schema for key in result["data_schema"].schema
     }
     assert result["description_placeholders"]["location_name"] == "Main Residence"
+
+
+async def test_existing_location_confirmation_uses_renamed_device_name(hass):
+    existing = MockConfigEntry(
+        domain=DOMAIN,
+        title="Original location title",
+        data={
+            CONF_LOCATION_ID: "loc-1",
+            CONF_CONTROLLERS: [{
+                "host": "10.1.8.63", "port": 80,
+                CONF_MAC: "08:A6:F7:6C:2A:80", CONF_NAME: "West",
+            }],
+        },
+        version=1,
+    )
+    existing.add_to_hass(hass)
+    registry = dr.async_get(hass)
+    device = registry.async_get_or_create(
+        config_entry_id=existing.entry_id,
+        identifiers={(DOMAIN, "location_loc-1")},
+        name="Original location title",
+    )
+    registry.async_update_device(device.id, name_by_user="My Renamed WAC Location")
+
+    flow = WACLightingConfigFlow()
+    flow.hass = hass
+    flow._context = {}
+    flow._location_id = "loc-1"
+    flow._controller_name = "East"
+    flow._controller = {
+        "host": "10.1.8.64", "port": 80,
+        CONF_MAC: "08:A6:F7:6C:2A:4C", CONF_NAME: "East",
+    }
+
+    result = await flow.async_step_confirm()
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["description_placeholders"]["location_name"] == "My Renamed WAC Location"
