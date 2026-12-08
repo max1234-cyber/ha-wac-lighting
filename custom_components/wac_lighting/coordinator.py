@@ -169,6 +169,11 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
         self.controller_errors: dict[str, str | None] = {
             mac: None for mac in self.controllers
         }
+        # Preserve the complete /device response so diagnostics can expose
+        # controller-specific fields even when firmware adds new properties.
+        self.controller_info: dict[str, dict[str, Any]] = {
+            mac: {} for mac in self.controllers
+        }
         self._fixture_keys: list[FixtureKey] = []
         self._fixture_versions: dict[FixtureKey, int] = {}
         super().__init__(
@@ -183,6 +188,18 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
 
         async def load_controller(mac: str) -> None:
             api = self.apis[mac]
+            try:
+                device_info = await api.read_device_info()
+                self.controller_info[mac] = {
+                    key: value for key, value in device_info.items()
+                    if key != "result"
+                }
+            except HomeAssistantError as err:
+                # Metadata is diagnostic-only; do not let a failed metadata
+                # query prevent otherwise healthy lighting from being loaded.
+                _LOGGER.debug(
+                    "Could not refresh WAC controller %s metadata: %s", mac, err
+                )
             try:
                 addresses, groups = await asyncio.gather(
                     api.list_fixture_addresses(), api.list_groups()
