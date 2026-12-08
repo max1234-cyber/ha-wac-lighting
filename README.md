@@ -50,7 +50,7 @@ Other fixture types are not exposed as lights. Their fixture inventory can still
 Two types of group lights are exposed:
 
 - **Controller-local groups** retain the WAC transformer's native group command. Their names are prefixed with the controller name so that similarly named groups on different controllers remain distinguishable.
-- **Installation-level groups** match group names across controllers after trimming and case-folding whitespace. A matching group becomes one combined Home Assistant light. Commands are sent to the individual fixtures belonging to that group, routed through each fixture's own controller coordinator. Requests to a given controller are serialized to avoid overlapping operations on its shared SCM/fixture bus; different controllers can be controlled independently.
+- **Installation-level groups** match group names across controllers after trimming and case-folding whitespace. A matching group becomes one combined Home Assistant light named `All controllers · [group name]` and is attached to the WAC Lighting Installation device. Commands are sent to the individual fixtures belonging to that group, routed through each fixture's own controller coordinator. Requests to a given controller are serialized to avoid overlapping operations on its shared SCM/fixture bus; different controllers can be controlled independently.
 
 The built-in All-Default group (address 255) is excluded. The combined group exposes the union of its member capabilities. RGBW and tunable-white members can be controlled together, with group state (brightness, RGB color, or color temperature) derived from the available member fixture states.
 
