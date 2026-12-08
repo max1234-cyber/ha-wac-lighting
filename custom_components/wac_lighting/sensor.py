@@ -54,6 +54,9 @@ _METADATA_FIELDS: dict[str, tuple[tuple[str, ...], str]] = {
     "total_sends": (("totalsendtimesm", "totalsendtimes", "totalsends"), "Total sends"),
     "send_failures": (("sendfailtimes", "sendfailures", "failedsends"), "Send failures"),
     "total_receives": (("totalreceivetimes", "totalreceives"), "Total receives"),
+    "api_requests": ((), "API requests"),
+    "api_successes": ((), "Successful API requests"),
+    "api_errors": ((), "API errors"),
 }
 
 
@@ -156,6 +159,10 @@ class WACControllerStatusSensor(WACControllerEntity):
             "ip_address": self._controller["host"],
             "last_error": self.coordinator.controller_errors.get(self._mac),
             "device_info": self.coordinator.controller_info.get(self._mac, {}),
+            "api_requests": self.coordinator.apis[self._mac].request_count,
+            "api_successes": self.coordinator.apis[self._mac].request_successes,
+            "api_errors": self.coordinator.apis[self._mac].request_errors,
+            "last_api_error": self.coordinator.apis[self._mac].last_error,
         }
 
 
@@ -183,11 +190,22 @@ class WACControllerMetadataSensor(WACControllerEntity):
             "total_sends": "mdi:upload-network",
             "send_failures": "mdi:alert-network",
             "total_receives": "mdi:download-network",
+            "api_requests": "mdi:api",
+            "api_successes": "mdi:check-network",
+            "api_errors": "mdi:alert-circle",
         }[field]
 
     @property
     def native_value(self) -> str | int | float | None:
         """Return the matching field from /device, with config-flow fallback."""
+        api = self.coordinator.apis[self._mac]
+        api_counters = {
+            "api_requests": api.request_count,
+            "api_successes": api.request_successes,
+            "api_errors": api.request_errors,
+        }
+        if self._field in api_counters:
+            return api_counters[self._field]
         value = _metadata_value(
             self.coordinator.controller_info.get(self._mac, {}), self._aliases
         )
