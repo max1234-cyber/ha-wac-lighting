@@ -1,5 +1,5 @@
 """Tests for WAC controller discovery and location-aware config flow."""
-from __future__ import annotations
+from __future__ import annotations  # noqa: I001
 
 from unittest.mock import AsyncMock, patch
 
@@ -65,7 +65,10 @@ async def test_prepare_controller_requires_location_id(hass):
     flow = WACLightingConfigFlow()
     flow.hass = hass
     with patch.object(
-        WACApi, "read_device_info", new=AsyncMock(return_value={"result": 0, "staMac": "08:A6:F7:6C:2A:4C"})
+        WACApi, "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0, "staMac": "08:A6:F7:6C:2A:4C"
+        }),
     ):
         assert await flow._prepare_controller("host", 80) == "missing_location_id"
 
