@@ -6,6 +6,7 @@ import logging
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 
 from .const import (
     CONF_CONTROLLERS,
@@ -116,6 +117,28 @@ async def async_remove_config_entry_device(
     if len(remaining) == len(controllers):
         # Do not remove devices that are not part of this location entry.
         return False
+
+    # Remove entities owned exclusively by the departing controller. Group
+    # lights are location-wide, so retain a group entity when another
+    # controller also contributes members to that group.
+    entity_registry = er.async_get(hass)
+    location_id = str(entry.data[CONF_LOCATION_ID])
+    coordinator = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    for entity in er.async_entries_for_config_entry(entity_registry, entry.entry_id):
+        if entity.domain != "light":
+            continue
+        if entity.unique_id.startswith(f"{location_id}_{controller_mac}_"):
+            entity_registry.async_remove(entity.entity_id)
+            continue
+        if not entity.unique_id.startswith(f"{location_id}_group_"):
+            continue
+        try:
+            group_address = int(entity.unique_id.rsplit("_", 1)[1])
+        except ValueError:
+            continue
+        group = coordinator.groups.get(group_address) if coordinator else None
+        if group and group.get("controllers", set()) <= {controller_mac}:
+            entity_registry.async_remove(entity.entity_id)
 
     if not remaining:
         await hass.config_entries.async_remove(entry.entry_id)
