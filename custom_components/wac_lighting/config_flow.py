@@ -1,4 +1,4 @@
-"""Config flow for WAC Lighting."""
+"""Config flow for WAC Lighting locations and controllers."""
 from __future__ import annotations
 
 import logging
@@ -7,13 +7,17 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant import config_entries
-from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .const import (
+    CONF_CONTROLLERS,
     CONF_FIRMWARE_VERSION,
+    CONF_LOCATION_ID,
+    CONF_LOCATION_NAME,
     CONF_MAC,
     CONF_PROTOCOL,
     CONF_PROTOCOL_VERSION,
@@ -43,166 +47,201 @@ def _normalise_mac(value: str) -> str | None:
     compact = re.sub(r"[^0-9A-Fa-f]", "", value)
     if len(compact) != 12:
         return None
-    return ":".join(compact[index : index + 2] for index in range(0, 12, 2)).upper()
+    return ":".join(compact[index:index + 2] for index in range(0, 12, 2)).upper()
 
 
-def _device_name(service_name: str, mac: str | None = None) -> str:
-    """Create a readable name from the advertised service instance."""
-    name = service_name.removesuffix("._easylink._tcp.local.")
-    name = name.removesuffix("._easylink._tcp")
-    name = name.removesuffix(".local.")
-    if name:
-        return name
-    return f"WAC ColorScaping {mac[-5:].replace(':', '')}" if mac else "WAC ColorScaping Transformer"
+def _reported_mac(device_info: dict[str, Any], advertised_mac: str = "") -> str | None:
+    """Prefer the API MAC, falling back to the Zeroconf TXT property."""
+    for key in ("staMac", "mac", "macAddress"):
+        value = device_info.get(key)
+        if isinstance(value, str) and (mac := _normalise_mac(value)):
+            return mac
+    return _normalise_mac(advertised_mac) if advertised_mac else None
 
 
 class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Handle a config flow for WAC Lighting."""
+    """Add individual controllers to logical WAC locations."""
 
-    VERSION = 1
+    VERSION = 2
 
     def __init__(self) -> None:
-        self._discovered: dict[str, Any] = {}
+        self._controller: dict[str, Any] = {}
+        self._location_id = ""
+        self._location_name = ""
+        self._controller_name = ""
+
+    async def _prepare_controller(
+        self, host: str, port: int, advertised_mac: str = "",
+        firmware: str = "", protocol_version: str = "",
+    ) -> str | None:
+        """Query the controller and prepare its location and identity."""
+        api = WACApi(async_get_clientsession(self.hass), host, port)
+        try:
+            info = await api.read_device_info()
+        except HomeAssistantError as err:
+            _LOGGER.warning("Could not query WAC controller at %s:%s: %s", host, port, err)
+            return "cannot_connect"
+
+        location_id = info.get("locationId")
+        if location_id is None or not str(location_id).strip():
+            _LOGGER.error("WAC controller at %s:%s did not return locationId", host, port)
+            return "missing_location_id"
+        mac = _reported_mac(info, advertised_mac)
+        if not mac:
+            _LOGGER.error("WAC controller at %s:%s did not provide a valid MAC address", host, port)
+            return "invalid_mac"
+
+        device_name = info.get("deviceName")
+        location_name = info.get("locationName") or device_name
+        self._location_id = str(location_id).strip()
+        self._location_name = str(location_name or f"WAC Location {location_id}").strip()
+        self._controller_name = str(device_name or f"WAC Controller {mac[-5:].replace(':', '')}").strip()
+        self._controller = {
+            CONF_HOST: host,
+            CONF_PORT: port,
+            CONF_MAC: mac,
+            CONF_NAME: self._controller_name,
+            CONF_FIRMWARE_VERSION: firmware or str(info.get("firmwareVersion") or ""),
+            CONF_PROTOCOL_VERSION: protocol_version,
+            CONF_PROTOCOL: EXPECTED_PROTOCOL,
+        }
+        return None
+
+    async def _add_controller(self) -> config_entries.ConfigFlowResult:
+        """Create a location entry or append this controller to an existing one."""
+        mac = self._controller[CONF_MAC]
+        location_id = self._location_id
+        existing_location = next(
+            (
+                entry for entry in self._async_current_entries()
+                if str(entry.data.get(CONF_LOCATION_ID, "")) == location_id
+            ),
+            None,
+        )
+        for entry in self._async_current_entries():
+            for controller in entry.data.get(CONF_CONTROLLERS, []):
+                if controller.get(CONF_MAC) == mac:
+                    if str(entry.data.get(CONF_LOCATION_ID, "")) == location_id:
+                        updated = dict(controller)
+                        updated.update(self._controller)
+                        controllers = [
+                            updated if item.get(CONF_MAC) == mac else item
+                            for item in entry.data[CONF_CONTROLLERS]
+                        ]
+                        self.hass.config_entries.async_update_entry(
+                            entry, data={**entry.data, CONF_CONTROLLERS: controllers}
+                        )
+                        await self.hass.config_entries.async_reload(entry.entry_id)
+                        return self.async_abort(reason="controller_updated")
+                    return self.async_abort(reason="controller_already_configured")
+
+        if existing_location is not None:
+            controllers = [
+                *existing_location.data.get(CONF_CONTROLLERS, []),
+                self._controller,
+            ]
+            self.hass.config_entries.async_update_entry(
+                existing_location,
+                data={**existing_location.data, CONF_CONTROLLERS: controllers},
+            )
+            await self.hass.config_entries.async_reload(existing_location.entry_id)
+            return self.async_abort(reason="controller_added")
+
+        await self.async_set_unique_id(location_id)
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title=self._location_name,
+            data={
+                CONF_LOCATION_ID: location_id,
+                CONF_LOCATION_NAME: self._location_name,
+                CONF_CONTROLLERS: [self._controller],
+            },
+        )
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
-        """Allow the transformer to be added manually."""
+        """Add a controller by IP address or hostname."""
         errors: dict[str, str] = {}
         if user_input is not None:
             host = str(user_input[CONF_HOST]).strip()
             port = int(user_input[CONF_PORT])
-            mac_input = str(user_input.get(CONF_MAC, "")).strip()
-            mac = _normalise_mac(mac_input) if mac_input else None
-            if mac_input and mac is None:
-                errors[CONF_MAC] = "invalid_mac"
+            error = await self._prepare_controller(host, port)
+            if error:
+                errors["base"] = error
             else:
-                api = WACApi(async_get_clientsession(self.hass), host, port)
-                try:
-                    # A successful fixture-list request verifies both reachability
-                    # and that the endpoint speaks the WAC REST API.
-                    response = await api.post("/fixture", {"action": 5})
-                    if not isinstance(response.get("addr"), list):
-                        raise HomeAssistantError(
-                            "WAC fixture-list response did not contain an address list"
-                        )
-                except (HomeAssistantError, OSError) as err:
-                    _LOGGER.warning(
-                        "Manual WAC setup could not validate %s:%s: %s",
-                        host,
-                        port,
-                        err,
-                    )
-                    errors["base"] = "cannot_connect"
-                else:
-                    # Prefer the hardware MAC as the stable ID. Manual setup can
-                    # omit it, in which case use the supplied endpoint as a fallback.
-                    unique_id = mac or f"manual-{host.casefold()}-{port}"
-                    await self.async_set_unique_id(unique_id)
-                    self._abort_if_unique_id_configured(
-                        updates={CONF_HOST: host, CONF_PORT: port}
-                    )
-                    suffix = mac[-5:].replace(":", "") if mac else host
-                    name = f"WAC ColorScaping {suffix}"
-                    entry_data = {
-                        CONF_HOST: host,
-                        CONF_PORT: port,
-                        CONF_NAME: name,
-                        CONF_PROTOCOL: EXPECTED_PROTOCOL,
-                        CONF_PROTOCOL_VERSION: "",
-                        CONF_FIRMWARE_VERSION: "",
-                    }
-                    if mac:
-                        entry_data[CONF_MAC] = mac
-                    return self.async_create_entry(title=name, data=entry_data)
+                if user_input.get("controller_name"):
+                    self._controller[CONF_NAME] = str(user_input["controller_name"]).strip()
+                if user_input.get("location_name"):
+                    self._location_name = str(user_input["location_name"]).strip()
+                return await self._add_controller()
 
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_HOST): str,
-                    vol.Optional(CONF_PORT, default=DEFAULT_PORT): int,
-                    vol.Optional(CONF_MAC, default=""): str,
-                }
-            ),
+            data_schema=vol.Schema({
+                vol.Required(CONF_HOST): str,
+                vol.Optional(CONF_PORT, default=DEFAULT_PORT): int,
+                vol.Optional("controller_name"): str,
+                vol.Optional("location_name"): str,
+            }),
             errors=errors,
         )
 
     async def async_step_zeroconf(
         self, discovery_info: ZeroconfServiceInfo
     ) -> config_entries.ConfigFlowResult:
-        """Handle a device discovered via Zeroconf."""
+        """Handle a controller discovered via Zeroconf."""
         properties = _normalise_properties(discovery_info.properties)
         protocol = properties.get("protocol", "")
         if protocol.casefold() != EXPECTED_PROTOCOL.casefold():
-            _LOGGER.warning(
-                "Ignoring Zeroconf service %s at %s:%s: unsupported protocol %r "
-                "(expected %r); TXT properties=%s",
-                discovery_info.name,
-                discovery_info.ip_address,
-                discovery_info.port,
-                protocol,
-                EXPECTED_PROTOCOL,
-                properties,
-            )
             return self.async_abort(reason="not_supported")
-        advertised_mac = properties.get("mac", "")
-        mac = _normalise_mac(advertised_mac) if advertised_mac else None
-        if advertised_mac and mac is None:
-            _LOGGER.warning(
-                "Ignoring WAC Zeroconf service %s at %s:%s: invalid MAC %r; "
-                "TXT properties=%s",
-                discovery_info.name,
-                discovery_info.ip_address,
-                discovery_info.port,
-                advertised_mac,
-                properties,
-            )
-            return self.async_abort(reason="invalid_mac")
-        # The MAC is preferred, but some service advertisements may omit it.
-        # In that case the Zeroconf service instance is the fallback unique ID.
-        unique_id = mac or f"zeroconf-{discovery_info.name.casefold()}"
-        await self.async_set_unique_id(unique_id)
-        self._abort_if_unique_id_configured(
-            updates={
-                CONF_HOST: str(discovery_info.ip_address),
-                CONF_PORT: discovery_info.port or DEFAULT_PORT,
-                CONF_FIRMWARE_VERSION: properties.get("firmware ver", ""),
-                CONF_PROTOCOL_VERSION: properties.get("protocol ver", ""),
-            }
+        host = str(discovery_info.ip_address)
+        port = discovery_info.port or DEFAULT_PORT
+        error = await self._prepare_controller(
+            host, port,
+            advertised_mac=properties.get("mac", ""),
+            firmware=properties.get("firmware ver", ""),
+            protocol_version=properties.get("protocol ver", ""),
         )
-        self._discovered = {
-            CONF_HOST: str(discovery_info.ip_address),
-            CONF_PORT: discovery_info.port or DEFAULT_PORT,
-            CONF_NAME: _device_name(discovery_info.name, mac),
-            CONF_PROTOCOL: protocol,
-            CONF_PROTOCOL_VERSION: properties.get("protocol ver", ""),
-            CONF_FIRMWARE_VERSION: properties.get("firmware ver", ""),
-        }
-        if mac:
-            self._discovered[CONF_MAC] = mac
-        _LOGGER.info(
-            "Discovered WAC ColorScaping transformer %s at %s:%s (MAC %s)",
-            self._discovered[CONF_NAME],
-            self._discovered[CONF_HOST],
-            self._discovered[CONF_PORT],
-            mac,
-        )
-        return await self.async_step_confirm()
+        if error:
+            return self.async_abort(reason=error)
+        return await self._add_controller()
 
-    async def async_step_confirm(
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: config_entries.ConfigEntry):
+        """Return controller-management options flow."""
+        return WACLightingOptionsFlow(config_entry)
+
+
+class WACLightingOptionsFlow(config_entries.OptionsFlow):
+    """Manage the controllers associated with a WAC location."""
+
+    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
+        self._config_entry = config_entry
+
+    async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
-        """Confirm adding the discovered transformer."""
+        """Allow controller display names to be edited."""
+        controllers = self._config_entry.data.get(CONF_CONTROLLERS, [])
         if user_input is not None:
-            return self.async_create_entry(
-                title=self._discovered[CONF_NAME], data=self._discovered
+            updated = []
+            for index, controller in enumerate(controllers):
+                item = dict(controller)
+                item[CONF_NAME] = str(user_input.get(f"name_{index}", item[CONF_NAME])).strip()
+                updated.append(item)
+            self.hass.config_entries.async_update_entry(
+                self._config_entry,
+                data={**self._config_entry.data, CONF_CONTROLLERS: updated},
             )
-        return self.async_show_form(
-            step_id="confirm",
-            description_placeholders={
-                "name": self._discovered[CONF_NAME],
-                "host": self._discovered[CONF_HOST],
-                "mac": self._discovered.get(CONF_MAC, "not advertised"),
-            },
-        )
+            await self.hass.config_entries.async_reload(self._config_entry.entry_id)
+            return self.async_create_entry(title="", data={})
+
+        schema = vol.Schema({
+            vol.Optional(
+                f"name_{index}", default=controller.get(CONF_NAME, controller[CONF_MAC])
+            ): str
+            for index, controller in enumerate(controllers)
+        })
+        return self.async_show_form(step_id="init", data_schema=schema)
