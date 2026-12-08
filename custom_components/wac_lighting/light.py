@@ -100,6 +100,8 @@ async def async_setup_entry(
                     coordinator, entry, key, coordinator.data[key]
                 )
                 new_entities.append(fixture_entities[key])
+            else:
+                fixture_entities[key].update_fixture(coordinator.data[key])
 
         current_groups = {
             address: (group, supported_group_members(group))
@@ -144,35 +146,53 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         super().__init__(coordinator)
         self._key = key
         self._mac, self._address = key
-        self._fixture_type = int(fixture["type"])
-        self._fixture_name = str(fixture.get("name") or f"Fixture {self._address}")
+        self._fixture_type = 0
+        self._fixture_name = f"Fixture {self._address}"
+        self._fixture_detail: dict[str, Any] = {}
         location_id = str(entry.data[CONF_LOCATION_ID])
         self._attr_unique_id = f"{location_id}_{self._mac}_{self._address}"
         self._attr_device_info = {
             "identifiers": {(DOMAIN, f"location_{location_id}")},
         }
-        detail = fixture.get("detail") or {}
-        reported_min = self._valid_kelvin(detail.get("minColorTemp"))
-        reported_max = self._valid_kelvin(detail.get("maxColorTemp"))
-        self._min_kelvin = reported_min or DEFAULT_MIN_KELVIN
+        self._set_fixture_metadata(fixture)
+
+    def _set_fixture_metadata(self, fixture: dict[str, Any]) -> None:
+        """Apply the latest fixture name, type and color capabilities."""
+        self._fixture_type = int(fixture.get("type", self._fixture_type))
+        if fixture.get("name"):
+            self._fixture_name = str(fixture["name"])
+        if "detail" in fixture:
+            self._fixture_detail = fixture.get("detail") or {}
+        reported_min = self._valid_kelvin(self._fixture_detail.get("minColorTemp"))
+        reported_max = self._valid_kelvin(self._fixture_detail.get("maxColorTemp"))
+        default_min = (
+            DEFAULT_RGBW_MIN_KELVIN
+            if self._fixture_type == TYPE_RGBW
+            else DEFAULT_MIN_KELVIN
+        )
+        self._min_kelvin = reported_min or default_min
         self._max_kelvin = reported_max or DEFAULT_MAX_KELVIN
         if self._min_kelvin >= self._max_kelvin:
-            self._min_kelvin, self._max_kelvin = DEFAULT_MIN_KELVIN, DEFAULT_MAX_KELVIN
+            self._min_kelvin, self._max_kelvin = default_min, DEFAULT_MAX_KELVIN
 
         if self._fixture_type in TUNABLE_WHITE_TYPES:
             modes = {ColorMode.COLOR_TEMP}
         elif self._fixture_type == TYPE_RGBW:
             modes = {ColorMode.RGB, ColorMode.COLOR_TEMP}
-            self._min_kelvin = reported_min or DEFAULT_RGBW_MIN_KELVIN
-            self._max_kelvin = reported_max or DEFAULT_MAX_KELVIN
-            if self._min_kelvin >= self._max_kelvin:
-                self._min_kelvin, self._max_kelvin = DEFAULT_RGBW_MIN_KELVIN, DEFAULT_MAX_KELVIN
         else:
             modes = {ColorMode.BRIGHTNESS}
         self._attr_supported_color_modes = modes
         if ColorMode.COLOR_TEMP in modes:
             self._attr_min_color_temp_kelvin = self._min_kelvin
             self._attr_max_color_temp_kelvin = self._max_kelvin
+        else:
+            self._attr_min_color_temp_kelvin = None
+            self._attr_max_color_temp_kelvin = None
+
+    def update_fixture(self, fixture: dict[str, Any]) -> None:
+        """Refresh fixture metadata from a complete inventory response."""
+        self._set_fixture_metadata(fixture)
+        self.async_write_ha_state()
 
     @staticmethod
     def _valid_kelvin(value: Any) -> int | None:
