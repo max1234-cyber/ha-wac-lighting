@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+
 pytest_plugins = "pytest_homeassistant_custom_component"
 
 
