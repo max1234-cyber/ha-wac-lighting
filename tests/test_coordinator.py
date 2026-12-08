@@ -278,3 +278,35 @@ async def test_coordinator_serializes_inventory_requests_on_one_controller(hass)
     await coordinator._async_update_data()
 
     assert calls == ["fixtures", "groups"]
+
+
+async def test_api_serializes_overlapping_post_requests(session):
+    import asyncio
+
+    active = 0
+    maximum_active = 0
+
+    class DelayedResponse(MockResponse):
+        async def __aenter__(self):
+            nonlocal active, maximum_active
+            active += 1
+            maximum_active = max(maximum_active, active)
+            await asyncio.sleep(0)
+            return self
+
+        async def __aexit__(self, *args):
+            nonlocal active
+            active -= 1
+
+    session.post.side_effect = [
+        DelayedResponse({"result": 0}),
+        DelayedResponse({"result": 0}),
+    ]
+    api = WACApi(session, "host", 80)
+
+    await asyncio.gather(
+        api.post("/fixture", {"action": 4, "addr": 1}),
+        api.post("/fixture", {"action": 4, "addr": 2}),
+    )
+
+    assert maximum_active == 1
