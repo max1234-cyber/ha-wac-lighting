@@ -14,7 +14,7 @@ try:
     from homeassistant.helpers.device_registry import ChildDeviceInfo
 except ImportError:  # Home Assistant versions before child-device support
     ChildDeviceInfo = None
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddEntitiesCallback  # noqa: I001
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
