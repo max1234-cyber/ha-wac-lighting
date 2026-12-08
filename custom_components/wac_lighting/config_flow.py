@@ -181,7 +181,10 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         await self.async_set_unique_id(location_id)
         self._abort_if_unique_id_configured()
         return self.async_create_entry(
-            title=self._location_name,
+            # The config entry represents the integration instance, not the
+            # user-facing location. Keep its title generic; the location device
+            # gets its name from CONF_LOCATION_NAME.
+            title="WAC Lighting",
             data={
                 CONF_LOCATION_ID: location_id,
                 CONF_LOCATION_NAME: self._location_name,
@@ -280,9 +283,11 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="confirm",
             data_schema=vol.Schema(schema),
             description_placeholders={
-                "controller_name": self._controller_name,
-                "location_name": self._location_name,
-                "discovery_name": self._discovery_name,
+                "location_context": (
+                    f" Controller will be added to WAC location **{self._location_name}**."
+                    if existing_location is not None else ""
+                ),
+                "discovery_name": self._discovery_name or self._controller_name,
             },
         )
 
