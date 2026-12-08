@@ -70,6 +70,10 @@ class WACApi:
             )
         return data
 
+    async def read_device_info(self) -> dict[str, Any]:
+        """Read device information, including its MyWAC-assigned name."""
+        return await self.post("/device", {"query": True})
+
     async def list_fixtures(self) -> list[dict[str, Any]]:
         """List fixture addresses, then read their current details and states."""
         listing = await self.post("/fixture", {"action": 5})
