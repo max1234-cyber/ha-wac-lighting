@@ -2,12 +2,9 @@
   "result": 0,
   "group": [
     {
-      "addr": 2001,
-      "name": "Front garden sample",
-      "fixture": [
-        1001,
-        1002
-      ]
+      "addr": 4201,
+      "name": "Front beds",
+      "fixture": [4101, 4102]
     }
   ]
 }
