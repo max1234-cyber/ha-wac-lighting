@@ -6,17 +6,15 @@ from typing import Any
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-try:
-    from homeassistant.helpers.device_registry import ChildDeviceInfo
 from homeassistant.helpers import device_registry
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-ChildDeviceInfo = getattr(device_registry, "ChildDeviceInfo", None)
-
 from .const import DOMAIN
 from .runtime import WACControllerRuntime, WACInstallationRuntime
+
+ChildDeviceInfo = getattr(device_registry, "ChildDeviceInfo", None)
 
 
 CONTROLLER_FIELDS = (
