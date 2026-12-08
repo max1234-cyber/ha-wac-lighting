@@ -73,6 +73,12 @@ def _controller_unique_id(data: Mapping[str, Any]) -> str:
     return f"manual-{str(data[CONF_HOST]).casefold()}-{int(data.get(CONF_PORT, DEFAULT_PORT))}"
 
 
+def _controller_name(device_info: Mapping[str, Any], fallback: str) -> str:
+    """Return the controller name reported by the /device query API."""
+    name = str(device_info.get("deviceName") or "").strip()
+    return name or fallback
+
+
 def _controller_data(host: str, port: int, name: str, properties: Mapping[str, Any] | None = None,
                      mac: str | None = None) -> dict[str, Any]:
     """Build the stored controller configuration."""
@@ -139,7 +145,6 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 {
                     vol.Required(CONF_HOST): str,
                     vol.Optional(CONF_PORT, default=DEFAULT_PORT): int,
-                    vol.Optional(CONF_NAME): str,
                 }
             ),
             errors=errors,
@@ -163,9 +168,8 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             _LOGGER.warning("Could not validate WAC controller %s:%s: %s", host, port, err)
             return {}, "cannot_connect"
         mac = _normalise_mac(str(device_info.get("staMac") or device_info.get("mac") or ""))
-        name = str(user_input.get(CONF_NAME) or "").strip()
-        if not name:
-            name = f"WAC ColorScaping {mac[-5:].replace(':', '')}" if mac else host
+        fallback_name = f"WAC ColorScaping {mac[-5:].replace(':', '')}" if mac else host
+        name = _controller_name(device_info, fallback_name)
         return _controller_data(host, port, name, mac=mac), None
 
     async def async_step_zeroconf(
@@ -267,9 +271,8 @@ class WACControllerSubentryFlow(ConfigSubentryFlow):
                 errors["base"] = "cannot_connect"
             else:
                 mac = _normalise_mac(str(device_info.get("staMac") or device_info.get("mac") or ""))
-                name = str(user_input.get(CONF_NAME) or "").strip()
-                if not name:
-                    name = f"WAC ColorScaping {mac[-5:].replace(':', '')}" if mac else host
+                fallback_name = f"WAC ColorScaping {mac[-5:].replace(':', '')}" if mac else host
+                name = _controller_name(device_info, fallback_name)
                 data = _controller_data(host, port, name, mac=mac)
                 return self.async_create_entry(
                     title=name, data=data, unique_id=_controller_unique_id(data)
@@ -280,7 +283,6 @@ class WACControllerSubentryFlow(ConfigSubentryFlow):
                 {
                     vol.Required(CONF_HOST): str,
                     vol.Optional(CONF_PORT, default=DEFAULT_PORT): int,
-                    vol.Optional(CONF_NAME): str,
                 }
             ),
             errors=errors,
@@ -311,7 +313,8 @@ class WACControllerSubentryFlow(ConfigSubentryFlow):
                     errors["base"] = "identity_mismatch"
                 else:
                     mac = existing_mac or reported_mac
-                    name = str(user_input.get(CONF_NAME) or "").strip() or host
+                    fallback_name = str(subentry.data.get(CONF_NAME) or host)
+                    name = _controller_name(device_info, fallback_name)
                     data = _controller_data(host, port, name, mac=mac)
                     return self.async_update_and_abort(
                         entry,
@@ -327,8 +330,7 @@ class WACControllerSubentryFlow(ConfigSubentryFlow):
                     {
                         vol.Required(CONF_HOST): str,
                         vol.Optional(CONF_PORT, default=DEFAULT_PORT): int,
-                        vol.Optional(CONF_NAME): str,
-                    }
+                        }
                 ),
                 subentry.data,
             ),
