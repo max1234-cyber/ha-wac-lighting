@@ -84,6 +84,12 @@ async def test_first_zeroconf_discovery_creates_installation_with_mdns_name(hass
     ):
         result = await flow.async_step_zeroconf(_discovery())
 
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "confirm"
+    assert flow._discovered[CONF_NAME] == "Garden East"
+
+    result = await flow.async_step_confirm({})
+
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Garden East"
     assert result["data"] == {}
