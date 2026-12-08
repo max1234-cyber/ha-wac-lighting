@@ -93,7 +93,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 
     merged_entities = []
     for key, members in merged_members.items():
-        if not members:
+        # A matching name on only one controller is already represented by
+        # that controller's native group. Create an installation-wide entity
+        # only when the name spans at least two physical controllers.
+        if len({item["controller"].identifier for item in members.values()}) < 2:
             continue
         merged_entities.append(
             WACInstallationGroupLight(
