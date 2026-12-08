@@ -46,6 +46,7 @@ def test_normalise_mac(value, expected):
 async def test_prepare_controller_uses_location_id_and_api_mac(hass):
     flow = WACLightingConfigFlow()
     flow.hass = hass
+    flow._context = {}
     with patch.object(
         WACApi, "read_device_info",
         new=AsyncMock(return_value={
@@ -138,7 +139,7 @@ async def test_add_second_controller_to_existing_location(hass):
                 CONF_MAC: "08:A6:F7:6C:2A:80", CONF_NAME: "West",
             }],
         },
-        version=2,
+        version=1,
     )
     existing.add_to_hass(hass)
     flow = WACLightingConfigFlow()
