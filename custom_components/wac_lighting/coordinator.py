@@ -221,13 +221,20 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                             "Could not read WAC fixture %s on controller %s: %s",
                             address, mac, err,
                         )
-                        previous = previous_data.get((mac, address))
+                        previous = (self.data or {}).get(
+                            (mac, address), previous_data.get((mac, address))
+                        )
                         if previous is not None:
                             new_fixtures[(mac, address)] = previous
                         continue
                     try:
                         fixture_address = int(fixture["addr"])
                     except (KeyError, TypeError, ValueError):
+                        previous = (self.data or {}).get(
+                            key, previous_data.get(key)
+                        )
+                        if previous is not None:
+                            new_fixtures[key] = previous
                         continue
                     fixture_key = (mac, fixture_address)
                     # A user control issued during this inventory scan wins
