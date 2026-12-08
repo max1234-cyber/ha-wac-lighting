@@ -15,6 +15,7 @@ from .const import (
     CONF_FIRMWARE_VERSION,
     CONF_HOST,
     CONF_LOCATION_ID,
+    CONF_LOCATION_NAME,
     CONF_MAC,
     CONF_NAME,
     CONF_PORT,
