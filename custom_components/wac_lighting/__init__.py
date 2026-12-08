@@ -2,19 +2,32 @@
 from __future__ import annotations
 
 import logging
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
-from .const import CONF_FIRMWARE_VERSION, CONF_HOST, CONF_MAC, CONF_PORT, DOMAIN, MANUFACTURER, MODEL
+
+from .const import (
+    CONF_FIRMWARE_VERSION,
+    CONF_HOST,
+    CONF_MAC,
+    CONF_PORT,
+    DOMAIN,
+    MANUFACTURER,
+    MODEL,
+)
 from .coordinator import WACDataUpdateCoordinator
-PLATFORMS = ["light"]
+
+PLATFORMS = ["light", "button"]
 _LOGGER = logging.getLogger(__name__)
+
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Set up the WAC Lighting integration."""
     hass.data.setdefault(DOMAIN, {})
     return True
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up a discovered WAC ColorScaping transformer."""
@@ -30,7 +43,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         reported_name = device_info.get("deviceName")
         if isinstance(reported_name, str) and reported_name.strip():
             device_name = reported_name.strip()
-    except HomeAssistantError:  # Keep setup working if the query is unavailable.
+    except HomeAssistantError:
         _LOGGER.debug(
             "Could not read WAC device name from %s; using config entry title",
             host,
@@ -58,6 +71,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
+
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
