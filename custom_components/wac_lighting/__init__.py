@@ -35,7 +35,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up all physical controllers in one logical installation."""
     controller_configs: list[tuple[str | None, str, dict[str, Any]]] = [
         (subentry.subentry_id, subentry.title, dict(subentry.data))
-        for subentry in entry.get_subentries_of_type("controller")
+        for subentry in entry.subentries.values()
+        if subentry.subentry_type == "controller"
     ]
 
     # Compatibility while an old one-controller config entry remains installed.
