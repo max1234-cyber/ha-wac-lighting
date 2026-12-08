@@ -11,3 +11,6 @@ CONF_PROTOCOL = "protocol"
 CONF_PROTOCOL_VERSION = "protocol_version"
 CONF_FIRMWARE_VERSION = "firmware_version"
 DEFAULT_PORT = 80
+
+SUBENTRY_TYPE_CONTROLLER = "controller"
+INSTALLATION_DEVICE_IDENTIFIER = "installation"
