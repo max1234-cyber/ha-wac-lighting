@@ -226,6 +226,12 @@ async def test_existing_location_confirmation_hides_location_name(hass):
         version=1,
     )
     existing.add_to_hass(hass)
+    registry = dr.async_get(hass)
+    registry.async_get_or_create(
+        config_entry_id=existing.entry_id,
+        identifiers={(DOMAIN, "location_loc-1")},
+        name="Main Residence",
+    )
     flow = WACLightingConfigFlow()
     flow.hass = hass
     flow._context = {}
@@ -241,6 +247,30 @@ async def test_existing_location_confirmation_hides_location_name(hass):
         key.schema for key in result["data_schema"].schema
     }
     assert result["description_placeholders"]["location_name"] == "Main Residence"
+
+
+async def test_existing_location_confirmation_aborts_without_registered_device(hass):
+    existing = MockConfigEntry(
+        domain=DOMAIN,
+        title="Main Residence",
+        data={
+            CONF_LOCATION_ID: "loc-1",
+            CONF_CONTROLLERS: [{
+                "host": "10.1.8.63", "port": 80,
+                CONF_MAC: "08:A6:F7:6C:2A:80", CONF_NAME: "West",
+            }],
+        },
+        version=1,
+    )
+    existing.add_to_hass(hass)
+    flow = WACLightingConfigFlow()
+    flow.hass = hass
+    flow._context = {}
+    flow._location_id = "loc-1"
+    flow._controller_name = "East"
+    result = await flow.async_step_confirm()
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "location_device_not_found"
 
 
 async def test_existing_location_confirmation_uses_renamed_device_name(hass):
