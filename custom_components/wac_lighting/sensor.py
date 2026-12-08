@@ -38,6 +38,7 @@ async def async_setup_entry(
             WACControllerDiagnosticSensor(controller, key, name, field)
             for key, name, field in CONTROLLER_FIELDS
         ]
+        controller_entities.append(WACControllerConnectionSensor(controller))
         async_add_entities(controller_entities, config_subentry_id=controller.subentry_id)
 
         known_addresses: set[int] = set()
@@ -53,7 +54,7 @@ async def async_setup_entry(
                 known_addresses.add(address)
                 fixture_name = str(fixture.get("name") or f"Fixture {address}")
                 identifier = f"{controller.identifier}_fixture_{address}"
-                entities.append(WACFixtureDiagnosticSensor(controller, address, identifier))
+                entities.append(WACFixtureDiagnosticSensor(controller, address, identifier, fixture_name))
             if entities:
                 async_add_entities(entities, config_subentry_id=controller.subentry_id)
 
@@ -92,6 +93,32 @@ class WACControllerDiagnosticSensor(
         return value if isinstance(value, (str, int, float)) else None
 
 
+class WACControllerConnectionSensor(CoordinatorEntity, SensorEntity):
+    """Expose the latest poll result without making the diagnostic unavailable."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_has_entity_name = True
+    _attr_name = "Connection"
+    _attr_icon = "mdi:lan-connect"
+
+    def __init__(self, controller: WACControllerRuntime) -> None:
+        super().__init__(controller.coordinator)
+        self._attr_unique_id = f"{controller.identifier}_connection"
+        self._attr_device_info = {"identifiers": {(DOMAIN, controller.identifier)}}
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    @property
+    def native_value(self) -> str:
+        return "Connected" if self.coordinator.last_update_success else "Unavailable"
+
+    @property
+    def icon(self) -> str:
+        return "mdi:lan-connect" if self.coordinator.last_update_success else "mdi:lan-disconnect"
+
+
 class WACFixtureDiagnosticSensor(
     CoordinatorEntity,
     SensorEntity,
@@ -107,13 +134,14 @@ class WACFixtureDiagnosticSensor(
         controller: WACControllerRuntime,
         address: int,
         fixture_identifier: str,
+        fixture_name: str,
     ) -> None:
         super().__init__(controller.coordinator)
         self._address = address
         self._attr_unique_id = f"{fixture_identifier}_diagnostics"
         self._attr_device_info = ChildDeviceInfo(
             identifiers={(DOMAIN, fixture_identifier)},
-            name=f"Fixture {address}",
+            name=fixture_name,
             parent_device_id=controller.device_id,
         )
 
