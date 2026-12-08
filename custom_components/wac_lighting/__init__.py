@@ -52,7 +52,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         coordinator = WACDataUpdateCoordinator(hass, host, port)
 
         # One offline controller must not prevent other controllers from loading.
-        await coordinator.async_refresh()
+        try:
+            await coordinator.async_refresh()
+        except Exception:  # noqa: BLE001 - isolate unexpected controller failures
+            _LOGGER.exception(
+                "Unexpected refresh failure for WAC controller %s (%s:%s)",
+                title,
+                host,
+                port,
+            )
         try:
             coordinator.device_info = await coordinator.api.read_device_info()
         except Exception:  # noqa: BLE001 - controller metadata is diagnostic only
