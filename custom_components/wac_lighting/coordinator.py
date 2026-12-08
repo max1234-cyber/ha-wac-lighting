@@ -87,7 +87,7 @@ class WACApi:
         if not addresses:
             return []
         response = await self.post("/fixture", {"action": 3, "addr": addresses})
-        fixtures = response.get("fixture", [])
+        fixtures = response.get("fixture")
         if isinstance(fixtures, list):
             return [
                 item for item in fixtures
@@ -172,9 +172,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
         self._fixture_keys: list[FixtureKey] = []
         self._fixture_versions: dict[FixtureKey, int] = {}
         super().__init__(
-            hass,
-            _LOGGER,
-            name=f"{DOMAIN}_{self.location_id}",
+            hass, _LOGGER, name=f"{DOMAIN}_{self.location_id}",
             update_interval=timedelta(seconds=60),
         )
 
@@ -235,14 +233,18 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 self.controller_errors[mac] = None
             except HomeAssistantError as err:
                 self.controller_errors[mac] = str(err)
-                _LOGGER.warning("Could not load WAC controller %s inventory: %s", mac, err)
+                _LOGGER.warning(
+                    "Could not load WAC controller %s inventory: %s", mac, err
+                )
 
         await asyncio.gather(*(load_controller(mac) for mac in self.controllers))
         for group in merged_groups.values():
             group["members"] = list(dict.fromkeys(group["members"]))
         self.groups = merged_groups
         self._fixture_keys = list(new_fixtures)
-        self._fixture_versions = {key: self._fixture_versions.get(key, 0) for key in self._fixture_keys}
+        self._fixture_versions = {
+            key: self._fixture_versions.get(key, 0) for key in self._fixture_keys
+        }
         self.async_set_updated_data(new_fixtures)
 
     async def _async_update_data(self) -> dict[FixtureKey, dict[str, Any]]:
@@ -268,8 +270,6 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 poll_versions[key] = version
                 self.controller_errors[mac] = None
 
-        # Merge into the latest coordinator data after awaits. A command may
-        # have completed while a poll was in flight; its newer state wins.
         updated = dict(self.data or {})
         for key, fixture in poll_results.items():
             if self._fixture_versions.get(key, 0) == poll_versions[key]:
@@ -288,7 +288,9 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
             fixture = await self.apis[mac].read_fixture(address)
             returned_state = fixture.get("state")
         if not isinstance(returned_state, dict):
-            raise HomeAssistantError(f"WAC API did not return state for fixture {address}")
+            raise HomeAssistantError(
+                f"WAC API did not return state for fixture {address}"
+            )
         updated = dict(self.data or {})
         current = dict(updated.get(key, {}))
         current["controller_mac"] = mac
