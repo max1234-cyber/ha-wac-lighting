@@ -5,7 +5,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.const import CONF_HOST, CONF_MAC, CONF_NAME, CONF_PORT
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, SOURCE_USER
+from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.wac_lighting.config_flow import (
@@ -209,6 +210,7 @@ async def test_manual_flow_rejects_invalid_mac_without_connecting(hass):
 async def test_controller_subentry_flow_adds_another_controller(hass):
     flow = WACControllerSubentryFlow()
     flow.hass = hass
+    flow.context = {"source": SOURCE_USER}
     with patch.object(
         WACApi,
         "post",
@@ -232,6 +234,7 @@ async def test_controller_subentry_flow_adds_another_controller(hass):
 async def test_controller_subentry_flow_rejects_invalid_mac(hass):
     flow = WACControllerSubentryFlow()
     flow.hass = hass
+    flow.context = {"source": SOURCE_USER}
 
     result = await flow.async_step_user(
         {CONF_HOST: "10.1.8.65", CONF_PORT: 80, CONF_MAC: "invalid"}
@@ -244,6 +247,7 @@ async def test_controller_subentry_flow_rejects_invalid_mac(hass):
 async def test_controller_subentry_flow_reports_connection_error(hass):
     flow = WACControllerSubentryFlow()
     flow.hass = hass
+    flow.context = {"source": SOURCE_USER}
     with patch.object(
         WACApi,
         "post",
