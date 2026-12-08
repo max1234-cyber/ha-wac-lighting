@@ -181,7 +181,6 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         }
         if mac:
             self._discovered[CONF_MAC] = mac
-        self.context["title_placeholders"] = {"name": self._discovered[CONF_NAME]}
         _LOGGER.info(
             "Discovered WAC ColorScaping transformer %s at %s:%s (MAC %s)",
             self._discovered[CONF_NAME],
