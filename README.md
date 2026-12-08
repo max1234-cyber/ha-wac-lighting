@@ -1,14 +1,20 @@
 # WAC Lighting for Home Assistant
 
-A custom Home Assistant integration for WAC Lighting ColorScaping transformers.
+An unofficial Home Assistant integration for WAC Lighting ColorScaping transformers.
 
 > **Unofficial project:** This repository is independently developed and is not affiliated with, endorsed by, sponsored by, or otherwise associated with WAC Lighting or WAC Group. WAC Lighting and related names and marks are the property of their respective owners.
 
-## Current status
+## Architecture
 
-**0.4.0 — WAC lighting group support.** The integration discovers compatible transformers through Zeroconf, reads the fixture list and details during setup, and creates one Home Assistant light entity for each supported lighting fixture and imports user-created WAC lighting groups as light entities. It does not poll periodically: reloading the integration rescans the fixture inventory. Light commands update entity state from the state returned by the control response; if that response omits state, the integration reads that individual fixture as a fallback.
+The integration models a WAC **location** as one Home Assistant logical device. A location is identified by the `locationId` returned by the controller's `POST /device` query.
 
-This version has been committed but has not yet been validated with hassfest or tested against the physical transformer. The supplied API documentation is version 1.91 while the example transformer advertises protocol version 2.00.
+Each physical controller is added independently through the integration's **Add hub** flow and identified by its normalized MAC address. Controllers that report the same `locationId` are added under the existing location device. Controllers with a different `locationId` create a separate location.
+
+- One logical Home Assistant device per WAC location.
+- One child Home Assistant device per physical controller.
+- Fixture lights and WAC group lights belong to the location device.
+- Controller connection diagnostics belong to each controller device.
+- Controller display names can be edited through the integration options.
 
 ## Fixture handling
 
@@ -16,49 +22,49 @@ This version has been committed but has not yet been validated with hassfest or 
 | ---: | --- | --- |
 | 0 | Single Color Dimmable Light | On/off and brightness |
 | 1 | Tunable White Dimmable Light | On/off, brightness, color temperature |
-| 2 | RGBW Dimmable Light | On/off, brightness, RGB and color temperature (default 2700–6500 K unless fixture limits are reported) |
+| 2 | RGBW Dimmable Light | On/off, brightness, RGB and color temperature |
 | 3 | Motorized Trackhead – Single Color Dimmable Light | On/off and brightness |
 | 6 | ELV Single Color Dimmable Light | On/off and brightness |
 | 14 | Low power decorative light | On/off, brightness, color temperature |
 | 15 | High power decorative light | On/off, brightness, color temperature |
 
-Wall stations, controllers, and fans are not exposed as lights. User-created WAC groups are also exposed as `light` entities with the `mdi:lightbulb-group` icon. Group on/off, brightness, and supported color commands are sent to the transformer as a single group command. The group exposes the union of member capabilities: CCT when any member is tunable-white or RGBW, and RGB when any member is RGBW. Mixed CCT groups send the applicable tunable-white and RGBW control fields together. Group brightness, current color mode, RGB color, and color temperature are derived from member fixture states; aggregate color values are averages of the relevant members. The built-in All-Default group (address 255) is intentionally excluded.
+Wall stations, controllers, and fans are not exposed as lights. User-created WAC groups are exposed as light entities with the `mdi:lightbulb-group` icon. Groups with the same WAC group address across controllers in one location are merged into one Home Assistant entity. Group commands are sent to each controller that reports that group.
 
-Fixture addresses are used as stable entity identifiers alongside the transformer MAC address. The entity name comes from the fixture name reported by the transformer.
+Group entities expose the union of member capabilities. CCT is exposed when any member is tunable-white or RGBW; RGB is exposed when any member is RGBW. The built-in All-Default group (address 255) is excluded.
 
-## API behavior
+Fixture entity IDs are based on the WAC location ID, controller MAC, and fixture address, so identical fixture addresses on different controllers remain distinct.
 
-The integration uses the local HTTP service advertised by Zeroconf:
+## Polling and topology refresh
 
-- POST /fixture with action 5 lists existing fixture addresses.
-- POST /fixture with action 3 and the address array reads fixture state, type, configuration, and details.
-- POST /fixture with action 4 controls an individual light.
-- POST /group with action 5 lists lighting groups, and action 3 reads their names and fixture membership.
-- POST /group with action 4 controls a group. The integration then reads the member fixtures to refresh their individual states. The supplied API specification documents only action/result in the group-control response (unlike fixture control, whose response may include state); debug logging retains the complete actual response so the transformer's behavior can be checked during testing. The returned state is applied to the entity; if omitted, action 3 reads only that fixture.
+The integration reads topology only during initial setup and when the integration is reloaded:
 
-It does not invoke action 7 (fixture search), modify fixture names, or configure fixtures. The integration performs its inventory scan during setup/reload; it does not periodically poll. Home Assistant’s integration reload therefore provides the manual rescan path when fixtures are added. For action 4, the API may return the resulting fixture state; that state is published directly. If the response omits its optional `state` field, the integration performs an action 3 read for that fixture only.
+- Fixture address inventory: `POST /fixture`, action 5.
+- Fixture details: `POST /fixture`, action 3.
+- Group inventory and membership: `POST /group`, actions 5 and 3.
 
-Brightness uses the WAC 0–10000 scale and is translated to Home Assistant's 0–255 scale. RGB channels use 0–255 values. Tunable-white fixtures use the WAC seven-step colorTempLevel control, mapped across the reported Kelvin range (or a 2000–6500 K fallback when the transformer omits optional limits). RGBW fixtures expose both RGB and color temperature. For color temperature, the integration sends white RGB values, mixColorTemp in Kelvin, and requestedMode=1; for RGB it sends the RGB values and requestedMode=2. The default RGBW range is 2700–6500 K unless valid fixture-specific limits are reported.
+Fixture details and initial state are read individually, using an address list containing exactly one fixture. Periodic polling also queries each known fixture individually. It does **not** repeatedly retrieve fixture inventories or group membership.
 
-## Discovery
+Use Home Assistant's integration **Reload** action after adding or removing fixtures or changing WAC group membership. Reloading rebuilds the location's fixture and group entities from the controllers' current topology.
 
-- Service type: _easylink._tcp.local.
-- TXT property: Protocol=com.waclighting.strut
-- Device identity: advertised MAC address
-- Service port: taken from the Zeroconf advertisement (the supplied example advertises port 80)
+Polling and control requests are not serialized behind a shared integration lock. A control command can run while a state poll is in flight. Per-fixture command versions prevent an older poll response from overwriting a newer state returned by a control command.
 
-## Installation
+## Discovery and installation
 
-1. Copy custom_components/wac_lighting into your Home Assistant /config/custom_components/ directory.
+- Zeroconf service: `_easylink._tcp.local.`
+- TXT protocol: `com.waclighting.strut`
+- Controller identity: MAC address
+- Location identity: `locationId` returned by `POST /device`
+- Default port: 80
+
+1. Copy `custom_components/wac_lighting` into `/config/custom_components/`.
 2. Restart Home Assistant.
 3. Open Settings → Devices & services.
-4. Confirm the discovered WAC ColorScaping transformer.
-
-Alternatively, install through HACS as a custom repository using this repository URL and the Integration category.
+4. Add the discovered WAC controller, or use **Add hub** and enter its IP address manually.
+5. Add other controllers independently. Controllers reporting the same `locationId` join the same location device.
 
 ## API debug logging
 
-The integration logs every API request payload and response body at DEBUG level. To enable it, add this to Home Assistant `configuration.yaml` and restart Home Assistant:
+The integration logs API request payloads and response bodies at DEBUG level. To enable it, add this to Home Assistant `configuration.yaml` and restart:
 
 ```yaml
 logger:
@@ -67,11 +73,11 @@ logger:
     custom_components.wac_lighting: debug
 ```
 
-Then inspect Settings → System → Logs (or download the full log). The debug entries are prefixed with `WAC API request` and `WAC API response`. Disable this logger after collecting diagnostics; response bodies may include device and fixture details.
+Disable debug logging after collecting diagnostics; response bodies may include device and fixture details.
 
 ## Development notes
 
-The supplied WAC API document is version 1.91, while the sample transformer advertises protocol version 2.00. The transport and request/response behavior should be verified against the actual device before relying on this implementation. Tunable-white fixtures use default 2000–6500 K limits only when the API omits optional minimum and maximum color-temperature values.
+The supplied WAC API document is version 1.91 while an example transformer advertises protocol version 2.00. The local API behavior should be verified against the actual controller firmware.
 
 ## License
 
