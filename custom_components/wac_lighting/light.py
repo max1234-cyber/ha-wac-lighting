@@ -99,6 +99,8 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
             self._max_kelvin = reported_max or DEFAULT_MAX_KELVIN
             if self._min_kelvin >= self._max_kelvin:
                 self._min_kelvin, self._max_kelvin = DEFAULT_RGBW_MIN_KELVIN, DEFAULT_MAX_KELVIN
+        else:
+            modes = {ColorMode.BRIGHTNESS}
         self._attr_supported_color_modes = modes
         if ColorMode.COLOR_TEMP in modes:
             self._attr_min_color_temp_kelvin = self._min_kelvin
