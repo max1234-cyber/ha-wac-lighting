@@ -57,7 +57,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     controllers: list[WACControllerRuntime] = []
     device_registry = dr.async_get(hass)
-    installation_device = device_registry.async_get_or_create(
+    device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, INSTALLATION_DEVICE_IDENTIFIER)},
         manufacturer=MANUFACTURER,
