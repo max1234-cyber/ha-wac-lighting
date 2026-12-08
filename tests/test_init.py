@@ -83,11 +83,15 @@ async def test_setup_entry_creates_location_controller_and_entities(
     )
     assert location is not None
     assert controller is not None
-    assert location.parent_device_id is None
-    assert controller.parent_device_id == location.id
-    assert getattr(controller, "via_device_id", None) is None
-    assert controller.manufacturer is None
-    assert controller.model is None
+    if hasattr(registry, "async_get_or_create_child"):
+        assert getattr(location, "parent_device_id", None) is None
+        assert controller.parent_device_id == location.id
+        assert getattr(controller, "via_device_id", None) is None
+        assert controller.manufacturer is None
+        assert controller.model is None
+    else:
+        assert controller.via_device_id == location.id
+        assert controller.model == "ColorScaping Transformer"
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.entry_id not in hass.data[DOMAIN]
@@ -138,18 +142,32 @@ async def test_remove_controller_keeps_location_and_reloads_remaining_controller
         identifiers={(DOMAIN, "location_location-1")},
         name="WAC Garden",
     )
-    controller = registry.async_get_or_create_child(
-        config_entry_id=entry.entry_id,
-        parent_device_id=location.id,
-        identifiers={(DOMAIN, "controller_08:A6:F7:6C:2A:4C")},
-        name="Garden Controller",
-    )
-    registry.async_get_or_create_child(
-        config_entry_id=entry.entry_id,
-        parent_device_id=location.id,
-        identifiers={(DOMAIN, f"controller_{second_mac}")},
-        name="Pool Controller",
-    )
+    if hasattr(registry, "async_get_or_create_child"):
+        controller = registry.async_get_or_create_child(
+            config_entry_id=entry.entry_id,
+            parent_device_id=location.id,
+            identifiers={(DOMAIN, "controller_08:A6:F7:6C:2A:4C")},
+            name="Garden Controller",
+        )
+        registry.async_get_or_create_child(
+            config_entry_id=entry.entry_id,
+            parent_device_id=location.id,
+            identifiers={(DOMAIN, f"controller_{second_mac}")},
+            name="Pool Controller",
+        )
+    else:
+        controller = registry.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            identifiers={(DOMAIN, "controller_08:A6:F7:6C:2A:4C")},
+            via_device=(DOMAIN, "location_location-1"),
+            name="Garden Controller",
+        )
+        registry.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            identifiers={(DOMAIN, f"controller_{second_mac}")},
+            via_device=(DOMAIN, "location_location-1"),
+            name="Pool Controller",
+        )
 
     with patch.object(hass.config_entries, "async_reload", return_value=True) as reload:
         assert await async_remove_config_entry_device(hass, entry, controller)
@@ -173,12 +191,20 @@ async def test_remove_last_controller_removes_location_config_entry(hass):
         identifiers={(DOMAIN, "location_location-1")},
         name="WAC Garden",
     )
-    controller = registry.async_get_or_create_child(
-        config_entry_id=entry.entry_id,
-        parent_device_id=location.id,
-        identifiers={(DOMAIN, "controller_08:A6:F7:6C:2A:4C")},
-        name="Garden Controller",
-    )
+    if hasattr(registry, "async_get_or_create_child"):
+        controller = registry.async_get_or_create_child(
+            config_entry_id=entry.entry_id,
+            parent_device_id=location.id,
+            identifiers={(DOMAIN, "controller_08:A6:F7:6C:2A:4C")},
+            name="Garden Controller",
+        )
+    else:
+        controller = registry.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            identifiers={(DOMAIN, "controller_08:A6:F7:6C:2A:4C")},
+            via_device=(DOMAIN, "location_location-1"),
+            name="Garden Controller",
+        )
 
     with patch.object(hass.config_entries, "async_remove") as remove:
         assert await async_remove_config_entry_device(hass, entry, controller)
