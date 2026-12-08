@@ -19,7 +19,7 @@ def _entry() -> MockConfigEntry:
     """Return an installation with one controller subentry."""
     return MockConfigEntry(
         domain=DOMAIN,
-        title="WAC Lighting",
+        title="WAC_CS_6C2A80",
         unique_id="wac-colorscaping-installation",
         data={},
         subentries_data=[
@@ -115,6 +115,20 @@ async def test_setup_entry_creates_controller_fixture_and_group_entities(
     assert controller.name == "Controller internal name"  # API-reported name wins
     assert controller.manufacturer == "WAC Lighting"
     assert controller.model == "ColorScaping Transformer"
+
+    installation_device = next(
+        (
+            device
+            for device in registry.devices.values()
+            if (DOMAIN, "installation") in device.identifiers
+        ),
+        None,
+    )
+    assert installation_device is not None
+    assert installation_device.name == "WAC Lighting Installation"
+    assert controller.via_device_id == installation_device.id
+    assert entry.title == "WAC Lighting"
+    assert entry.subentries[next(iter(entry.subentries))].title == "Controller 2A4C"
 
     fixture = next(
         (
@@ -229,10 +243,18 @@ async def test_same_named_groups_merge_across_two_controllers(hass):
         await hass.async_block_till_done()
 
     entity_ids = hass.states.async_entity_ids()
-    assert "light.front_yard" in entity_ids
+    assert "light.all_controllers_front_yard" in entity_ids
     assert "light.garden_east_front_yard" in entity_ids
     assert "light.garden_west_front_yard" in entity_ids
-    assert hass.states.get("light.front_yard").state == "on"
+    assert hass.states.get("light.all_controllers_front_yard").state == "on"
+    merged_entity = next(
+        state for state in hass.states.async_all("light")
+        if state.entity_id == "light.all_controllers_front_yard"
+    )
+    merged_registry = hass.helpers.entity_registry.async_get(hass)
+    merged_entry = merged_registry.async_get("light.all_controllers_front_yard")
+    assert merged_entry is not None
+    assert merged_entry.device_id is not None
     await hass.config_entries.async_unload(entry.entry_id)
 
 
@@ -307,15 +329,15 @@ async def test_merged_group_appears_when_second_controller_recovers(hass):
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-        assert "light.front_yard" not in hass.states.async_entity_ids()
+        assert "light.all_controllers_front_yard" not in hass.states.async_entity_ids()
 
         installation = hass.data[DOMAIN][entry.entry_id]
         west = installation.controllers[1]
         await west.coordinator.async_refresh()
         await hass.async_block_till_done()
 
-    assert "light.front_yard" in hass.states.async_entity_ids()
-    assert hass.states.get("light.front_yard").state == "on"
+    assert "light.all_controllers_front_yard" in hass.states.async_entity_ids()
+    assert hass.states.get("light.all_controllers_front_yard").state == "on"
     await hass.config_entries.async_unload(entry.entry_id)
 
 
