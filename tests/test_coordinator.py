@@ -173,8 +173,7 @@ async def test_coordinator_wraps_update_errors(hass):
 
 
 async def test_group_control_refreshes_member_fixture_states(hass):
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_HOST: "host", CONF_PORT: 80, CONF_MAC: "mac"})
-    coordinator = WACDataUpdateCoordinator(hass, entry)
+    coordinator = WACDataUpdateCoordinator(hass, "host", 80)
     coordinator.data = {1: {"addr": 1, "state": {"status": False}}}
     coordinator.groups = {9: {"addr": 9, "fixture": [1]}}
     coordinator.api.control_group = AsyncMock()
@@ -187,8 +186,7 @@ async def test_group_control_refreshes_member_fixture_states(hass):
 
 
 async def test_control_uses_state_from_action_four_response(hass):
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_HOST: "host", CONF_PORT: 80, CONF_MAC: "mac"})
-    coordinator = WACDataUpdateCoordinator(hass, entry)
+    coordinator = WACDataUpdateCoordinator(hass, "host", 80)
     coordinator.data = {4: {"addr": 4, "type": 0, "state": {"status": False}}}
     coordinator.api.control_fixture = AsyncMock(return_value={"result": 0, "state": {"status": True}})
     coordinator.api.read_fixture = AsyncMock()
@@ -201,8 +199,7 @@ async def test_control_uses_state_from_action_four_response(hass):
 
 
 async def test_control_falls_back_to_action_three_when_action_four_omits_state(hass):
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_HOST: "host", CONF_PORT: 80, CONF_MAC: "mac"})
-    coordinator = WACDataUpdateCoordinator(hass, entry)
+    coordinator = WACDataUpdateCoordinator(hass, "host", 80)
     coordinator.data = {4: {"addr": 4, "type": 0, "state": {"status": False}}}
     coordinator.api.control_fixture = AsyncMock(return_value={"result": 0})
     coordinator.api.read_fixture = AsyncMock(return_value={"addr": 4, "state": {"status": True}})
@@ -215,8 +212,7 @@ async def test_control_falls_back_to_action_three_when_action_four_omits_state(h
 
 
 async def test_control_rejects_missing_resulting_state(hass):
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_HOST: "host", CONF_PORT: 80, CONF_MAC: "mac"})
-    coordinator = WACDataUpdateCoordinator(hass, entry)
+    coordinator = WACDataUpdateCoordinator(hass, "host", 80)
     coordinator.data = {4: {"addr": 4, "type": 0}}
     coordinator.api.control_fixture = AsyncMock(return_value={"result": 0})
     coordinator.api.read_fixture = AsyncMock(return_value={"addr": 4})
