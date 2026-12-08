@@ -8,11 +8,12 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 try:
     from homeassistant.helpers.device_registry import ChildDeviceInfo
-except ImportError:  # Home Assistant Core versions before ChildDeviceInfo
-    ChildDeviceInfo = None  # type: ignore[assignment,misc]
+from homeassistant.helpers import device_registry
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+ChildDeviceInfo = getattr(device_registry, "ChildDeviceInfo", None)
 
 from .const import DOMAIN
 from .runtime import WACControllerRuntime, WACInstallationRuntime
@@ -57,7 +58,11 @@ async def async_setup_entry(
                 known_addresses.add(address)
                 fixture_name = str(fixture.get("name") or f"Fixture {address}")
                 identifier = f"{controller.identifier}_fixture_{address}"
-                entities.append(WACFixtureDiagnosticSensor(controller, address, identifier, fixture_name))
+                entities.append(
+                    WACFixtureDiagnosticSensor(
+                        controller, address, identifier, fixture_name
+                    )
+                )
             if entities:
                 async_add_entities(entities, config_subentry_id=controller.subentry_id)
 
