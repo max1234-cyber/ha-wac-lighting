@@ -96,8 +96,10 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         device_name = info.get("deviceName")
         self._location_id = str(location_id).strip()
         self._location_name = self._location_id
+        # The API's deviceName is the controller's friendly display name.
+        # Keep the Zeroconf instance name separately for the discovery flow title.
         self._controller_name = str(
-            advertised_name or device_name or f"WAC Controller {mac[-5:].replace(':', '')}"
+            device_name or advertised_name or f"WAC Controller {mac[-5:].replace(':', '')}"
         ).strip()
         self._controller = {
             CONF_HOST: host,
@@ -216,16 +218,18 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         protocol = properties.get("protocol", "")
         if protocol.casefold() != EXPECTED_PROTOCOL.casefold():
             return self.async_abort(reason="not_supported")
+        advertised_name = self._device_name(discovery_info.name)
         error = await self._prepare_controller(
             str(discovery_info.ip_address),
             discovery_info.port or DEFAULT_PORT,
             advertised_mac=properties.get("mac", ""),
             firmware=properties.get("firmware ver", ""),
             protocol_version=properties.get("protocol ver", ""),
-            advertised_name=self._device_name(discovery_info.name),
+            advertised_name=advertised_name,
         )
         if error:
             return self.async_abort(reason=error)
+        self.context["title_placeholders"] = {"discovery_name": advertised_name}
         return await self.async_step_confirm()
 
     async def async_step_confirm(
@@ -260,6 +264,9 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             description_placeholders={
                 "controller_name": self._controller_name,
                 "location_name": self._location_name,
+                "discovery_name": self.context.get("title_placeholders", {}).get(
+                    "discovery_name", self._controller_name
+                ),
             },
         )
 
