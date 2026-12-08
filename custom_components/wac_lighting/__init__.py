@@ -6,7 +6,7 @@ import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.const import CONF_PORT
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 
@@ -22,13 +22,6 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Set up the WAC Lighting integration."""
     hass.data.setdefault(DOMAIN, {})
     return True
-
-
-def _controller_identifier(data: dict[str, Any]) -> str:
-    """Return a stable controller device identifier."""
-    if mac := data.get(CONF_MAC):
-        return str(mac).upper()
-    return f"manual-{str(data[CONF_HOST]).casefold()}-{int(data[CONF_PORT])}"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
