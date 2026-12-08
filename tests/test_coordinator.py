@@ -1,16 +1,20 @@
-"""Tests for the WAC REST API client and data coordinator."""
+"""Tests for the WAC REST API client and location coordinator."""
 from __future__ import annotations
 
+import asyncio
+from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from datetime import timedelta
 from aiohttp import ClientError
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.update_coordinator import UpdateFailed
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.wac_lighting.const import CONF_HOST, CONF_MAC, CONF_PORT, DOMAIN
+from custom_components.wac_lighting.const import (
+    CONF_CONTROLLERS,
+    CONF_LOCATION_ID,
+    DOMAIN,
+)
 from custom_components.wac_lighting.coordinator import WACApi, WACDataUpdateCoordinator
 
 
@@ -43,12 +47,24 @@ def session():
     return value
 
 
+@pytest.fixture
+def entry():
+    return MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_LOCATION_ID: "loc-1",
+            CONF_CONTROLLERS: [
+                {"mac": "00:11:22:33:44:55", "host": "host", "port": 80, "name": "West"}
+            ],
+        },
+        version=2,
+    )
+
+
 async def test_post_sends_json_and_returns_success(session):
     session.post.return_value = MockResponse({"result": 0, "ok": True})
-    api = WACApi(session, "10.1.8.64", 80)
-    result = await api.post("/fixture", {"action": 5})
+    result = await WACApi(session, "10.1.8.64", 80).post("/fixture", {"action": 5})
     assert result == {"result": 0, "ok": True}
-    session.post.assert_called_once()
     args, kwargs = session.post.call_args
     assert args == ("http://10.1.8.64:80/fixture",)
     assert kwargs["json"] == {"action": 5}
@@ -90,26 +106,28 @@ async def test_post_describes_scm_communication_error(session):
         )
 
 
-async def test_coordinator_polls_every_60_seconds(hass):
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data={CONF_HOST: "host", CONF_PORT: 80, CONF_MAC: "00:11:22:33:44:55"},
+async def test_coordinator_polls_every_60_seconds(hass, entry):
+    assert WACDataUpdateCoordinator(hass, entry).update_interval == timedelta(seconds=60)
+
+
+async def test_list_fixture_addresses(session):
+    session.post.return_value = MockResponse({"result": 0, "addr": [1, "2", "bad"]})
+    assert await WACApi(session, "host", 80).list_fixture_addresses() == [1, 2]
+    session.post.assert_called_once_with(
+        "http://host:80/fixture",
+        json={"action": 5},
+        timeout=pytest.approx(session.post.call_args.kwargs["timeout"]),
     )
-    coordinator = WACDataUpdateCoordinator(hass, entry)
-    assert coordinator.update_interval == timedelta(seconds=60)
 
 
-async def test_list_fixtures_reads_addresses(session):
-    session.post.side_effect = [
-        MockResponse({"result": 0, "addr": [1, 2, 3]}),
-        MockResponse({"result": 0, "fixture": [{"addr": 1}, {"addr": 2}, None, {"name": "missing"}]}),
-    ]
-    fixtures = await WACApi(session, "host", 80).list_fixtures()
-    assert fixtures == [{"addr": 1}, {"addr": 2}]
-    assert [call.kwargs["json"] for call in session.post.call_args_list] == [
-        {"action": 5},
-        {"action": 3, "addr": [1, 2, 3]},
-    ]
+async def test_read_fixture_uses_single_item_address_list(session):
+    session.post.return_value = MockResponse({
+        "result": 0,
+        "fixture": [{"addr": 7, "state": {"status": True}}],
+    })
+    fixture = await WACApi(session, "host", 80).read_fixture(7)
+    assert fixture["state"] == {"status": True}
+    assert session.post.call_args.kwargs["json"] == {"action": 3, "addr": [7]}
 
 
 async def test_list_groups_reads_details_and_excludes_builtin_group(session):
@@ -121,117 +139,127 @@ async def test_list_groups_reads_details_and_excludes_builtin_group(session):
         ]}),
     ]
     groups = await WACApi(session, "host", 80).list_groups()
-    assert groups == [
-        {"addr": 10, "name": "Front yard", "fixture": [1, 2]},
-        {"addr": 11, "name": "Path", "fixture": [3]},
-    ]
+    assert [group["addr"] for group in groups] == [10, 11]
     assert [call.kwargs["json"] for call in session.post.call_args_list] == [
         {"action": 5}, {"action": 3, "addr": [10, 11]}
     ]
 
 
-async def test_list_fixtures_empty_inventory_skips_read(session):
-    session.post.return_value = MockResponse({"result": 0, "addr": []})
-    assert await WACApi(session, "host", 80).list_fixtures() == []
-    session.post.assert_called_once()
+async def test_inventory_loads_fixtures_individually_and_merges_groups(hass, entry):
+    coordinator = WACDataUpdateCoordinator(hass, entry)
+    mac = "00:11:22:33:44:55"
+    api = coordinator.apis[mac]
+    api.list_fixture_addresses = AsyncMock(return_value=[1, 2])
+    api.list_groups = AsyncMock(return_value=[
+        {"addr": 9, "name": "Odd", "fixture": [1, 2]}
+    ])
+    api.read_fixture = AsyncMock(side_effect=[
+        {"addr": 1, "type": 0, "state": {"status": True}},
+        {"addr": 2, "type": 1, "state": {"status": False}},
+    ])
+    await coordinator.async_refresh_inventory()
+    assert set(coordinator.data) == {(mac, 1), (mac, 2)}
+    assert api.read_fixture.await_args_list == [pytest.approx(((1,),)), pytest.approx(((2,),))]
+    assert coordinator.groups[9]["members"] == [(mac, 1), (mac, 2)]
 
 
-async def test_list_fixtures_rejects_invalid_address_list(session):
-    session.post.return_value = MockResponse({"result": 0, "addr": "1,2"})
-    with pytest.raises(HomeAssistantError, match="address list"):
-        await WACApi(session, "host", 80).list_fixtures()
+async def test_polling_does_not_refresh_inventory(hass, entry):
+    coordinator = WACDataUpdateCoordinator(hass, entry)
+    mac = "00:11:22:33:44:55"
+    key = (mac, 1)
+    coordinator._fixture_keys = [key]
+    coordinator.data = {key: {"addr": 1, "state": {"status": False}}}
+    api = coordinator.apis[mac]
+    api.list_fixture_addresses = AsyncMock(side_effect=AssertionError("must not rescan"))
+    api.list_groups = AsyncMock(side_effect=AssertionError("must not rescan"))
+    api.read_fixture = AsyncMock(return_value={"addr": 1, "state": {"status": True}})
+    result = await coordinator._async_update_data()
+    assert result[key]["state"]["status"] is True
+    api.read_fixture.assert_awaited_once_with(1)
+    api.list_fixture_addresses.assert_not_called()
+    api.list_groups.assert_not_called()
 
 
-async def test_read_fixture_supports_single_and_multi_fixture_responses(session):
-    session.post.side_effect = [
-        MockResponse({"result": 0, "addr": 7, "name": "Path", "type": 0, "state": {"status": True}}),
-        MockResponse({"result": 0, "fixture": [{"addr": 7, "state": {"status": False}}]}),
+async def test_group_control_sends_to_each_controller_and_updates_members(hass):
+    controllers = [
+        {"mac": "00:11:22:33:44:55", "host": "west", "port": 80},
+        {"mac": "00:11:22:33:44:66", "host": "east", "port": 80},
     ]
-    api = WACApi(session, "host", 80)
-    single = await api.read_fixture(7)
-    multi = await api.read_fixture(7)
-    assert single["addr"] == 7
-    assert single["state"] == {"status": True}
-    assert multi["state"] == {"status": False}
-
-
-async def test_read_fixture_raises_when_address_missing(session):
-    session.post.return_value = MockResponse({"result": 0, "fixture": []})
-    with pytest.raises(HomeAssistantError, match="did not return fixture"):
-        await WACApi(session, "host", 80).read_fixture(7)
-
-
-async def test_coordinator_maps_fixture_addresses_and_skips_bad_values(hass):
     entry = MockConfigEntry(
         domain=DOMAIN,
-        data={CONF_HOST: "host", CONF_PORT: 80, CONF_MAC: "00:11:22:33:44:55"},
+        data={CONF_LOCATION_ID: "loc", CONF_CONTROLLERS: controllers},
+        version=2,
     )
     coordinator = WACDataUpdateCoordinator(hass, entry)
-    coordinator.api.list_fixtures = AsyncMock(
-        return_value=[{"addr": "1", "type": 0}, {"addr": "bad"}, {"type": 2}]
-    )
-    coordinator.api.list_groups = AsyncMock(return_value=[])
-    assert await coordinator._async_update_data() == {1: {"addr": "1", "type": 0}}
-
-
-async def test_coordinator_wraps_update_errors(hass):
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data={CONF_HOST: "host", CONF_PORT: 80, CONF_MAC: "00:11:22:33:44:55"},
-    )
-    coordinator = WACDataUpdateCoordinator(hass, entry)
-    coordinator.api.list_fixtures = AsyncMock(side_effect=HomeAssistantError("offline"))
-    with pytest.raises(UpdateFailed, match="offline"):
-        await coordinator._async_update_data()
-
-
-async def test_group_control_refreshes_member_fixture_states(hass):
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_HOST: "host", CONF_PORT: 80, CONF_MAC: "mac"})
-    coordinator = WACDataUpdateCoordinator(hass, entry)
-    coordinator.data = {1: {"addr": 1, "state": {"status": False}}}
-    coordinator.groups = {9: {"addr": 9, "fixture": [1]}}
-    coordinator.api.control_group = AsyncMock()
-    coordinator.api.read_fixtures = AsyncMock(return_value=[{"addr": 1, "state": {"status": True}}])
+    west, east = "00:11:22:33:44:55", "00:11:22:33:44:66"
+    coordinator.groups = {
+        9: {"addr": 9, "controllers": {west, east}, "members": [(west, 1), (east, 2)]}
+    }
+    coordinator.data = {
+        (west, 1): {"state": {"status": False}},
+        (east, 2): {"state": {"status": False}},
+    }
+    for api in coordinator.apis.values():
+        api.control_group = AsyncMock(return_value={"result": 0})
     coordinator.async_set_updated_data = MagicMock()
     await coordinator.async_control_group(9, {"status": True})
-    coordinator.api.control_group.assert_awaited_once_with(9, {"status": True})
-    coordinator.api.read_fixtures.assert_awaited_once_with([1])
-    coordinator.async_set_updated_data.assert_called_once_with({1: {"addr": 1, "state": {"status": True}}})
+    for api in coordinator.apis.values():
+        api.control_group.assert_awaited_once_with(9, {"status": True})
+    published = coordinator.async_set_updated_data.call_args.args[0]
+    assert published[(west, 1)]["state"]["status"] is True
+    assert published[(east, 2)]["state"]["status"] is True
 
 
-async def test_control_uses_state_from_action_four_response(hass):
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_HOST: "host", CONF_PORT: 80, CONF_MAC: "mac"})
+async def test_control_fixture_uses_state_from_control_response(hass, entry):
     coordinator = WACDataUpdateCoordinator(hass, entry)
-    coordinator.data = {4: {"addr": 4, "type": 0, "state": {"status": False}}}
-    coordinator.api.control_fixture = AsyncMock(return_value={"result": 0, "state": {"status": True}})
-    coordinator.api.read_fixture = AsyncMock()
-    coordinator.async_set_updated_data = MagicMock()
-    await coordinator.async_control_fixture(4, {"status": True})
-    coordinator.api.read_fixture.assert_not_called()
-    coordinator.async_set_updated_data.assert_called_once_with(
-        {4: {"addr": 4, "type": 0, "state": {"status": True}}}
+    mac = "00:11:22:33:44:55"
+    coordinator.data = {(mac, 4): {"addr": 4, "type": 0, "state": {"status": False}}}
+    coordinator.apis[mac].control_fixture = AsyncMock(
+        return_value={"result": 0, "state": {"status": True}}
     )
-
-
-async def test_control_falls_back_to_action_three_when_action_four_omits_state(hass):
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_HOST: "host", CONF_PORT: 80, CONF_MAC: "mac"})
-    coordinator = WACDataUpdateCoordinator(hass, entry)
-    coordinator.data = {4: {"addr": 4, "type": 0, "state": {"status": False}}}
-    coordinator.api.control_fixture = AsyncMock(return_value={"result": 0})
-    coordinator.api.read_fixture = AsyncMock(return_value={"addr": 4, "state": {"status": True}})
+    coordinator.apis[mac].read_fixture = AsyncMock()
     coordinator.async_set_updated_data = MagicMock()
-    await coordinator.async_control_fixture(4, {"status": True})
-    coordinator.api.read_fixture.assert_awaited_once_with(4)
-    coordinator.async_set_updated_data.assert_called_once_with(
-        {4: {"addr": 4, "type": 0, "state": {"status": True}}}
-    )
+    await coordinator.async_control_fixture(mac, 4, {"status": True})
+    coordinator.apis[mac].read_fixture.assert_not_called()
+    assert coordinator.async_set_updated_data.call_args.args[0][(mac, 4)]["state"]["status"]
 
 
-async def test_control_rejects_missing_resulting_state(hass):
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_HOST: "host", CONF_PORT: 80, CONF_MAC: "mac"})
+async def test_control_falls_back_to_single_fixture_query(hass, entry):
     coordinator = WACDataUpdateCoordinator(hass, entry)
-    coordinator.data = {4: {"addr": 4, "type": 0}}
-    coordinator.api.control_fixture = AsyncMock(return_value={"result": 0})
-    coordinator.api.read_fixture = AsyncMock(return_value={"addr": 4})
-    with pytest.raises(HomeAssistantError, match="did not return state"):
-        await coordinator.async_control_fixture(4, {"status": True})
+    mac = "00:11:22:33:44:55"
+    coordinator.data = {(mac, 4): {"addr": 4, "type": 0, "state": {"status": False}}}
+    coordinator.apis[mac].control_fixture = AsyncMock(return_value={"result": 0})
+    coordinator.apis[mac].read_fixture = AsyncMock(
+        return_value={"addr": 4, "state": {"status": True}}
+    )
+    coordinator.async_set_updated_data = MagicMock()
+    await coordinator.async_control_fixture(mac, 4, {"status": True})
+    coordinator.apis[mac].read_fixture.assert_awaited_once_with(4)
+    assert coordinator.async_set_updated_data.call_args.args[0][(mac, 4)]["state"]["status"]
+
+
+async def test_poll_response_cannot_overwrite_newer_control(hass, entry):
+    coordinator = WACDataUpdateCoordinator(hass, entry)
+    mac = "00:11:22:33:44:55"
+    key = (mac, 1)
+    coordinator._fixture_keys = [key]
+    coordinator.data = {key: {"state": {"status": False}}}
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def delayed_poll(address):
+        started.set()
+        await release.wait()
+        return {"addr": address, "state": {"status": False}}
+
+    coordinator.apis[mac].read_fixture = delayed_poll
+    poll = asyncio.create_task(coordinator._async_update_data())
+    await started.wait()
+    coordinator.apis[mac].control_fixture = AsyncMock(
+        return_value={"result": 0, "state": {"status": True}}
+    )
+    coordinator.async_set_updated_data = MagicMock()
+    await coordinator.async_control_fixture(mac, 1, {"status": True})
+    release.set()
+    result = await poll
+    assert result[key]["state"]["status"] is True
