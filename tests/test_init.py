@@ -45,6 +45,12 @@ async def test_setup_entry_creates_location_controller_and_entities(
 ):
     entry = _entry()
     entry.add_to_hass(hass)
+    registry = dr.async_get(hass)
+    stale_location = registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "location_location-1")},
+        name="Old WAC Name",
+    )
 
     async def populate_inventory(coordinator):
         mac = "08:A6:F7:6C:2A:4C"
@@ -86,6 +92,8 @@ async def test_setup_entry_creates_location_controller_and_entities(
         identifiers={(DOMAIN, "controller_08:A6:F7:6C:2A:4C")}
     )
     assert location is not None
+    assert location.id == stale_location.id
+    assert location.name == "WAC Garden"
     assert controller is not None
     if hasattr(registry, "async_get_or_create_child"):
         assert getattr(location, "parent_device_id", None) is None
