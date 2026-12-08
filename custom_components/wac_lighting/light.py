@@ -113,7 +113,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 
 class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
     """A WAC light fixture exposed as a Home Assistant light."""
-    _attr_has_entity_name = True
+    _attr_has_entity_name = False
     _attr_name = None
 
     def __init__(
@@ -128,6 +128,7 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         self._address = address
         self._fixture_type = int(fixture["type"])
         self._fixture_name = str(fixture.get("name") or f"Fixture {address}")
+        self._attr_name = self._fixture_name
         fixture_identifier = fixture_identifier or f"{controller.identifier}_fixture_{address}"
         self._attr_unique_id = f"{controller.identifier}_fixture_{address}"
         if ChildDeviceInfo is not None:
@@ -299,13 +300,14 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
 class WACInstallationGroupLight(LightEntity):
     """A name-matched group merged across every controller in the installation."""
 
-    _attr_has_entity_name = True
+    _attr_has_entity_name = False
     _attr_name = None
     _attr_icon = "mdi:lightbulb-group"
 
     def __init__(self, key: str, name: str, members: list[dict[str, Any]]) -> None:
         self._key = key
         self._group_name = name
+        self._attr_name = name
         self._members = members
         digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
         self._attr_unique_id = f"installation_group_{digest}"
@@ -497,7 +499,7 @@ class WACInstallationGroupLight(LightEntity):
 class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
     """A WAC lighting group controlled through the transformer's group API."""
 
-    _attr_has_entity_name = True
+    _attr_has_entity_name = False
     _attr_name = None
     _attr_icon = "mdi:lightbulb-group"
 
@@ -511,7 +513,8 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
     ) -> None:
         super().__init__(coordinator)
         self._address = address
-        self._group_name = str(group.get("name") or f"Lighting group {address}")
+        self._group_name = f"{controller.title} {group.get('name') or f'Lighting group {address}'}"
+        self._attr_name = self._group_name
         self._members = members
         self._attr_unique_id = f"{controller.identifier}_group_{address}"
         self._attr_device_info = {
