@@ -136,3 +136,28 @@ async def test_communication_counter_sensors_read_device_query_fields(hass):
     assert failures.extra_state_attributes["api_field"] == "SendFailTimes"
     assert receives.native_value == 93
     assert receives.extra_state_attributes["api_field"] == "TotalReceiveTimes"
+
+
+async def test_api_counter_sensors_expose_runtime_request_counts(hass):
+    coordinator, entry, controller = _coordinator(hass)
+    api = coordinator.apis[controller[CONF_MAC]]
+    api.request_count = 42
+    api.request_successes = 39
+    api.request_errors = 3
+    api.last_error = "SCM communication error"
+
+    sensors = {
+        field: WACControllerMetadataSensor(
+            coordinator, entry, controller, "location-device", field
+        )
+        for field in ("api_requests", "api_successes", "api_errors")
+    }
+
+    assert sensors["api_requests"].native_value == 42
+    assert sensors["api_successes"].native_value == 39
+    assert sensors["api_errors"].native_value == 3
+
+    status = WACControllerStatusSensor(
+        coordinator, entry, controller, "location-device"
+    )
+    assert status.extra_state_attributes["last_api_error"] == "SCM communication error"
