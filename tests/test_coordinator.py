@@ -3,13 +3,13 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 
-import pytest
 from datetime import timedelta
+
+import pytest
 from aiohttp import ClientError
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
-from custom_components.wac_lighting.const import DOMAIN
 from custom_components.wac_lighting.coordinator import WACApi, WACDataUpdateCoordinator
 
 
