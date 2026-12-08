@@ -369,7 +369,7 @@ class WACInstallationGroupLight(LightEntity):
         self._key = key
         self._group_name = name
         self._attr_name = name
-        self._members = members
+        self._members: list[dict[str, Any]] = []
         digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
         self._attr_unique_id = f"installation_group_{digest}"
         self._member_keys: set[tuple[str, int]] = set()
@@ -402,8 +402,13 @@ class WACInstallationGroupLight(LightEntity):
                 continue
             self._listening_controller_ids.add(controller.identifier)
             self.async_on_remove(
-                controller.coordinator.async_add_listener(self.async_write_ha_state)
+                controller.coordinator.async_add_listener(self._handle_member_update)
             )
+
+    def _handle_member_update(self) -> None:
+        """Refresh group capabilities and state after any member poll."""
+        self._update_capabilities()
+        self.async_write_ha_state()
 
     def _update_capabilities(self) -> None:
         """Recompute the union of member fixture capabilities."""
