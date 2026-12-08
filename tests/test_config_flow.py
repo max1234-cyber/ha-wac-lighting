@@ -251,7 +251,6 @@ async def test_controller_subentry_flow_adds_another_controller(hass):
             {
                 CONF_HOST: "10.1.8.65",
                 CONF_PORT: 80,
-                CONF_NAME: "Garden West",
             },
             post_mock=post_mock,
         )
@@ -268,6 +267,7 @@ async def test_controller_subentry_flow_does_not_offer_an_editable_mac_field(has
         (entry.entry_id, "controller"), context={"source": "user"}
     )
     assert CONF_MAC not in result["data_schema"].schema
+    assert CONF_NAME not in result["data_schema"].schema
 
 
 async def test_controller_subentry_flow_reports_connection_error(hass):
