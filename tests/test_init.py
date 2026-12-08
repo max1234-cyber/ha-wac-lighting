@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.wac_lighting.const import DOMAIN
@@ -247,14 +247,13 @@ async def test_same_named_groups_merge_across_two_controllers(hass):
     assert "light.garden_east_front_yard" in entity_ids
     assert "light.garden_west_front_yard" in entity_ids
     assert hass.states.get("light.all_controllers_front_yard").state == "on"
-    merged_entity = next(
-        state for state in hass.states.async_all("light")
-        if state.entity_id == "light.all_controllers_front_yard"
-    )
-    merged_registry = hass.helpers.entity_registry.async_get(hass)
-    merged_entry = merged_registry.async_get("light.all_controllers_front_yard")
+    merged_entry = er.async_get(hass).async_get("light.all_controllers_front_yard")
     assert merged_entry is not None
-    assert merged_entry.device_id is not None
+    installation_device = next(
+        device for device in dr.async_get(hass).devices.values()
+        if (DOMAIN, "installation") in device.identifiers
+    )
+    assert merged_entry.device_id == installation_device.id
     await hass.config_entries.async_unload(entry.entry_id)
 
 
