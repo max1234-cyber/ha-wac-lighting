@@ -138,7 +138,11 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]])
     async def _async_update_data(self) -> dict[int, dict[str, Any]]:
         """Fetch fixtures and groups for this controller only."""
         try:
-            fixtures, groups = await asyncio.gather(self.api.list_fixtures(), self.api.list_groups())
+            # Serialize requests to one controller. The local API bridges to
+            # a shared SCM/fixture bus, so concurrent inventory operations can
+            # contend with each other and surface transient SCM communication errors.
+            fixtures = await self.api.list_fixtures()
+            groups = await self.api.list_groups()
         except HomeAssistantError as err:
             raise UpdateFailed(str(err)) from err
         self.groups = {}
