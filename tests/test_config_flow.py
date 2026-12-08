@@ -182,7 +182,11 @@ async def test_manual_flow_creates_parent_with_first_controller_subentry(hass):
         "post",
         new=AsyncMock(return_value={"result": 0, "addr": [1, 2]}),
     ), patch.object(
-        WACApi, "read_device_info", new=AsyncMock(return_value={"staMac": "08:A6:F7:6C:2A:50", "deviceName": "API Controller Name"})
+        WACApi,
+        "read_device_info",
+        new=AsyncMock(
+            return_value={"staMac": "08:A6:F7:6C:2A:50", "deviceName": "API Controller Name"}
+        ),
     ), patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
         flow, "_abort_if_unique_id_configured"
     ):
@@ -244,7 +248,11 @@ async def test_controller_subentry_flow_adds_another_controller(hass):
         new=AsyncMock(return_value={"result": 0, "addr": [1, 2]}),
     )
     with patch.object(
-        WACApi, "read_device_info", new=AsyncMock(return_value={"staMac": "08:A6:F7:6C:2A:4D", "deviceName": "API Controller Name"})
+        WACApi,
+        "read_device_info",
+        new=AsyncMock(
+            return_value={"staMac": "08:A6:F7:6C:2A:4D", "deviceName": "API Controller Name"}
+        ),
     ):
         result = await _run_controller_subentry(
             hass,
