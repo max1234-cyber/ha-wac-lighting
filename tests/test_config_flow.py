@@ -103,6 +103,7 @@ async def test_zeroconf_flow_queries_controller_and_shows_confirmation(hass):
     assert result["step_id"] == "confirm"
     assert flow._controller[CONF_NAME] == "West Controller"
     assert flow._discovery_name == "WAC_CS_6C2A4C"
+    assert flow.context["title_placeholders"]["discovery_name"] == "WAC_CS_6C2A4C"
 
 
 async def test_zeroconf_rejects_wrong_protocol(hass):
