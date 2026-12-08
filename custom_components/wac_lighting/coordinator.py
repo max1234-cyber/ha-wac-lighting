@@ -133,6 +133,9 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]])
         self.api = WACApi(async_get_clientsession(hass), host, port)
         self.groups: dict[int, dict[str, Any]] = {}
         self.device_info: dict[str, Any] = {}
+        # All operations on one controller share an SCM bus. Serialize polling
+        # and control commands so independent entities cannot contend for it.
+        self._api_lock = asyncio.Lock()
         super().__init__(hass, _LOGGER, name=f"{DOMAIN}_{host}", update_interval=timedelta(seconds=60))
 
     async def _async_update_data(self) -> dict[int, dict[str, Any]]:
@@ -141,8 +144,9 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]])
             # Serialize requests to one controller. The local API bridges to
             # a shared SCM/fixture bus, so concurrent inventory operations can
             # contend with each other and surface transient SCM communication errors.
-            fixtures = await self.api.list_fixtures()
-            groups = await self.api.list_groups()
+            async with self._api_lock:
+                fixtures = await self.api.list_fixtures()
+                groups = await self.api.list_groups()
         except HomeAssistantError as err:
             raise UpdateFailed(str(err)) from err
         self.groups = {}
@@ -166,8 +170,11 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]])
 
     async def async_control_group(self, address: int, state: dict[str, Any]) -> None:
         """Control a native group and refresh its member fixture states."""
-        await self.api.control_group(address, state)
-        fixtures = await self.api.read_fixtures(self.groups.get(address, {}).get("fixture", []))
+        async with self._api_lock:
+            await self.api.control_group(address, state)
+            fixtures = await self.api.read_fixtures(
+                self.groups.get(address, {}).get("fixture", [])
+            )
         updated = dict(self.data or {})
         for fixture in fixtures:
             try:
@@ -178,11 +185,12 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]])
 
     async def async_control_fixture(self, address: int, state: dict[str, Any]) -> None:
         """Control one fixture and publish its resulting state."""
-        response = await self.api.control_fixture(address, state)
-        returned_state = response.get("state")
-        if not isinstance(returned_state, dict):
-            fixture = await self.api.read_fixture(address)
-            returned_state = fixture.get("state")
+        async with self._api_lock:
+            response = await self.api.control_fixture(address, state)
+            returned_state = response.get("state")
+            if not isinstance(returned_state, dict):
+                fixture = await self.api.read_fixture(address)
+                returned_state = fixture.get("state")
         if not isinstance(returned_state, dict):
             raise HomeAssistantError(f"WAC API did not return state for fixture {address}")
         updated = dict(self.data or {})
