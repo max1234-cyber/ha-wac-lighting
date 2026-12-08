@@ -11,7 +11,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry, ConfigSubentryFlow
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
@@ -213,10 +213,26 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         await self.async_set_unique_id(INSTALLATION_UNIQUE_ID)
         self._abort_if_unique_id_configured()
-        return self.async_create_entry(
-            title=name,
-            data={},
-            subentries=[_subentry_data(data)],
+        self._discovered = data
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Confirm creating the installation from the first discovered controller."""
+        if user_input is not None:
+            return self.async_create_entry(
+                title=self._discovered[CONF_NAME],
+                data={},
+                subentries=[_subentry_data(self._discovered)],
+            )
+        return self.async_show_form(
+            step_id="confirm",
+            description_placeholders={
+                "name": self._discovered[CONF_NAME],
+                "host": self._discovered[CONF_HOST],
+                "mac": self._discovered.get(CONF_MAC, "not advertised"),
+            },
         )
 
 
