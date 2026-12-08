@@ -35,8 +35,42 @@ DEFAULT_MAX_KELVIN = 6500
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     """Create fixture, native-group, and installation-wide group lights."""
     installation: WACInstallationRuntime = hass.data[DOMAIN][entry.entry_id]
-    merged_members: dict[str, dict[str, Any]] = {}
-    merged_names: dict[str, str] = {}
+    added_merged_groups: set[str] = set()
+
+    def add_installation_groups() -> None:
+        """Add a cross-controller group when all members become discoverable."""
+        merged_members: dict[str, dict[str, Any]] = {}
+        merged_names: dict[str, str] = {}
+        for controller in installation.controllers:
+            coordinator = controller.coordinator
+            for group in coordinator.groups.values():
+                group_name = str(group.get("name") or f"Lighting group {group.get('addr')}")
+                key = " ".join(group_name.casefold().split())
+                merged_names.setdefault(key, group_name)
+                members = merged_members.setdefault(key, {})
+                for address in group.get("fixture", []):
+                    fixture = (coordinator.data or {}).get(address)
+                    if fixture and fixture.get("type") in SUPPORTED_LIGHT_TYPES:
+                        members[(controller.identifier, int(address))] = {
+                            "controller": controller,
+                            "address": int(address),
+                        }
+
+        new_entities = []
+        for key, members in merged_members.items():
+            controller_ids = {item["controller"].identifier for item in members.values()}
+            if len(controller_ids) < 2 or key in added_merged_groups:
+                continue
+            added_merged_groups.add(key)
+            new_entities.append(
+                WACInstallationGroupLight(
+                    key=key,
+                    name=merged_names[key],
+                    members=list(members.values()),
+                )
+            )
+        if new_entities:
+            async_add_entities(new_entities)
 
     for controller in installation.controllers:
         coordinator = controller.coordinator
@@ -76,39 +110,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
                 async_add_entities(new_entities, config_subentry_id=controller.subentry_id)
 
         add_controller_entities()
-        entry.async_on_unload(coordinator.async_add_listener(add_controller_entities))
+        add_installation_groups()
 
-        for group in coordinator.groups.values():
-            group_name = str(group.get("name") or f"Lighting group {group.get('addr')}")
-            key = " ".join(group_name.casefold().split())
-            merged_names.setdefault(key, group_name)
-            members = merged_members.setdefault(key, {})
-            for address in group.get("fixture", []):
-                fixture = (coordinator.data or {}).get(address)
-                if fixture and fixture.get("type") in SUPPORTED_LIGHT_TYPES:
-                    members[(controller.identifier, int(address))] = {
-                        "controller": controller,
-                        "address": int(address),
-                    }
+        def handle_controller_update(add_entities=add_controller_entities) -> None:
+            """Update local entities and retry cross-controller group discovery."""
+            add_entities()
+            add_installation_groups()
 
-    merged_entities = []
-    for key, members in merged_members.items():
-        # A matching name on only one controller is already represented by
-        # that controller's native group. Create an installation-wide entity
-        # only when the name spans at least two physical controllers.
-        if len({item["controller"].identifier for item in members.values()}) < 2:
-            continue
-        merged_entities.append(
-            WACInstallationGroupLight(
-                key=key,
-                name=merged_names[key],
-                members=list(members.values()),
-            )
-        )
-    if merged_entities:
-        # Cross-controller groups belong to the installation, not one controller
-        # subentry, because a single entity spans multiple physical devices.
-        async_add_entities(merged_entities)
+        entry.async_on_unload(coordinator.async_add_listener(handle_controller_update))
 
 
 class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
