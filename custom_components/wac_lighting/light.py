@@ -423,18 +423,53 @@ class WACInstallationGroupLight(LightEntity):
         return round(sum(values) / len(values)) if values else None
 
     async def _async_apply(self, state_builder) -> None:
-        """Apply one fixture-specific command to all group members."""
-        commands = []
+        """Apply commands sequentially per controller, in parallel across controllers."""
+        grouped: dict[str, tuple[WACControllerRuntime, list[tuple[int, dict[str, Any]]]]] = {}
         for controller, address, fixture in self._fixtures:
             state = state_builder(fixture)
-            if state:
-                commands.append(controller.coordinator.async_control_fixture(address, state))
-        if not commands:
+            if not state:
+                continue
+            if controller.identifier not in grouped:
+                grouped[controller.identifier] = (controller, [])
+            grouped[controller.identifier][1].append((address, state))
+
+        if not grouped:
             return
-        results = await asyncio.gather(*commands, return_exceptions=True)
-        errors = [result for result in results if isinstance(result, Exception)]
+
+        async def apply_controller(
+            controller: WACControllerRuntime,
+            commands: list[tuple[int, dict[str, Any]]],
+        ) -> list[Exception]:
+            controller_errors = []
+            for address, state in commands:
+                try:
+                    await controller.coordinator.async_control_fixture(address, state)
+                except Exception as err:  # Continue with remaining fixtures on this controller.
+                    controller_errors.append(err)
+            return controller_errors
+
+        # A controller fronts a shared SCM bus. Serialize its commands to avoid
+        # overlapping REST operations, while allowing independent controllers
+        # to process their own bus in parallel.
+        results = await asyncio.gather(
+            *(
+                apply_controller(controller, commands)
+                for controller, commands in grouped.values()
+            ),
+            return_exceptions=True,
+        )
+        errors = [
+            error
+            for result in results
+            for error in (
+                result if isinstance(result, list) else [result]
+            )
+        ]
+        command_count = sum(len(commands) for _, commands in grouped.values())
         if errors:
-            raise HomeAssistantError(f"Failed to control {len(errors)} of {len(commands)} WAC group members: {errors[0]}")
+            raise HomeAssistantError(
+                f"Failed to control {len(errors)} of {command_count} WAC group members: {errors[0]}"
+            )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         def build_state(fixture: dict[str, Any]) -> dict[str, Any]:
