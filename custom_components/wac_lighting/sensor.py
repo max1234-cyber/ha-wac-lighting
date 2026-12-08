@@ -1,6 +1,9 @@
 """Diagnostic entities for WAC controllers."""
 from __future__ import annotations
 
+import re
+from typing import Any
+
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
@@ -14,8 +17,57 @@ except ImportError:  # Home Assistant versions before child-device support
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_CONTROLLERS, CONF_LOCATION_ID, CONF_MAC, CONF_NAME, DOMAIN
+from .const import (
+    CONF_CONTROLLERS,
+    CONF_FIRMWARE_VERSION,
+    CONF_LOCATION_ID,
+    CONF_MAC,
+    CONF_NAME,
+    CONF_PROTOCOL_VERSION,
+    DOMAIN,
+)
 from .coordinator import WACDataUpdateCoordinator
+
+
+# Keys are normalized before matching, so API spelling/casing variations are
+# accepted without losing the original /device response in the connection
+# sensor's attributes.
+_METADATA_FIELDS: dict[str, tuple[tuple[str, ...], str]] = {
+    "signal_strength": (
+        ("signalstrength", "signal", "rssi", "wifisignal", "wifirssi",
+         "wirelesssignal", "signallevel"),
+        "Signal strength",
+    ),
+    "firmware_version": (
+        ("firmwareversion", "firmwarever", "firmware"),
+        "Firmware version",
+    ),
+    "protocol_version": (
+        ("protocolversion", "protocolver"),
+        "Protocol version",
+    ),
+    "hardware_version": (
+        ("hardwareversion", "hardwarever", "hwversion"),
+        "Hardware version",
+    ),
+    "model": (("model", "devicemodel", "hardwaremodel"), "Model"),
+}
+
+
+def _normalise_key(value: str) -> str:
+    """Normalize a metadata key for case- and punctuation-insensitive lookup."""
+    return re.sub(r"[^a-z0-9]", "", value.casefold())
+
+
+def _metadata_value(info: dict[str, Any], aliases: tuple[str, ...]) -> Any:
+    """Find a scalar value in the controller's device-info response."""
+    normalized = {_normalise_key(key): value for key, value in info.items()}
+    for alias in aliases:
+        value = normalized.get(alias)
+        if isinstance(value, (str, int, float)) and not isinstance(value, bool):
+            if str(value).strip():
+                return value
+    return None
 
 
 async def async_setup_entry(
@@ -23,7 +75,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Create one diagnostic connection sensor per controller."""
+    """Create diagnostic entities for every WAC controller."""
     coordinator: WACDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
     device_registry = dr.async_get(hass)
     location_device = device_registry.async_get_device(
@@ -32,35 +84,40 @@ async def async_setup_entry(
     if location_device is None:
         return
 
-    async_add_entities([
-        WACControllerStatusSensor(
-            coordinator, entry, controller, location_device.id
+    entities: list[SensorEntity] = []
+    for controller in entry.data[CONF_CONTROLLERS]:
+        entities.append(
+            WACControllerStatusSensor(
+                coordinator, entry, controller, location_device.id
+            )
         )
-        for controller in entry.data[CONF_CONTROLLERS]
-    ])
+        entities.extend(
+            WACControllerMetadataSensor(
+                coordinator, entry, controller, location_device.id, field
+            )
+            for field in _METADATA_FIELDS
+        )
+    async_add_entities(entities)
 
 
-class WACControllerStatusSensor(CoordinatorEntity[WACDataUpdateCoordinator], SensorEntity):
-    """Expose the last observed connection status of a controller."""
+class WACControllerEntity(CoordinatorEntity[WACDataUpdateCoordinator], SensorEntity):
+    """Base class for entities attached to a WAC controller child device."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_icon = "mdi:lan-connect"
     _attr_has_entity_name = True
-    _attr_name = "Connection"
 
     def __init__(
         self,
         coordinator: WACDataUpdateCoordinator,
         entry: ConfigEntry,
-        controller: dict,
+        controller: dict[str, Any],
         parent_device_id: str,
     ) -> None:
         super().__init__(coordinator)
         self._mac = controller[CONF_MAC]
-        self._host = controller["host"]
-        self._firmware = controller.get("firmware_version") or None
-        self._attr_unique_id = (
-            f"{entry.data[CONF_LOCATION_ID]}_{self._mac}_connection"
+        self._controller = controller
+        self._attr_unique_id_prefix = (
+            f"{entry.data[CONF_LOCATION_ID]}_{self._mac}"
         )
         identifiers = {(DOMAIN, f"controller_{self._mac}")}
         if ChildDeviceInfo is not None:
@@ -72,17 +129,83 @@ class WACControllerStatusSensor(CoordinatorEntity[WACDataUpdateCoordinator], Sen
         else:
             self._attr_device_info = {"identifiers": identifiers}
 
+
+class WACControllerStatusSensor(WACControllerEntity):
+    """Expose controller connection status and the complete /device response."""
+
+    _attr_icon = "mdi:lan-connect"
+    _attr_name = "Connection"
+
+    def __init__(self, coordinator, entry, controller, parent_device_id) -> None:
+        super().__init__(coordinator, entry, controller, parent_device_id)
+        self._attr_unique_id = f"{self._attr_unique_id_prefix}_connection"
+
     @property
     def native_value(self) -> str:
         """Return online or offline based on the most recent API request."""
         return "offline" if self.coordinator.controller_errors.get(self._mac) else "online"
 
     @property
-    def extra_state_attributes(self) -> dict[str, str | None]:
-        """Expose useful controller connection details."""
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Expose useful connection details and all metadata reported by /device."""
         return {
             "mac_address": self._mac,
-            "ip_address": self._host,
-            "firmware_version": self._firmware,
+            "ip_address": self._controller["host"],
             "last_error": self.coordinator.controller_errors.get(self._mac),
+            "device_info": self.coordinator.controller_info.get(self._mac, {}),
+        }
+
+
+class WACControllerMetadataSensor(WACControllerEntity):
+    """Expose one controller metadata field as a diagnostic sensor."""
+
+    def __init__(
+        self,
+        coordinator: WACDataUpdateCoordinator,
+        entry: ConfigEntry,
+        controller: dict[str, Any],
+        parent_device_id: str,
+        field: str,
+    ) -> None:
+        super().__init__(coordinator, entry, controller, parent_device_id)
+        self._field = field
+        self._aliases, self._attr_name = _METADATA_FIELDS[field]
+        self._attr_unique_id = f"{self._attr_unique_id_prefix}_{field}"
+        self._attr_icon = {
+            "signal_strength": "mdi:wifi",
+            "firmware_version": "mdi:chip",
+            "protocol_version": "mdi:code-braces",
+            "hardware_version": "mdi:memory",
+            "model": "mdi:devices",
+        }[field]
+
+    @property
+    def native_value(self) -> str | int | float | None:
+        """Return the matching field from /device, with config-flow fallback."""
+        value = _metadata_value(
+            self.coordinator.controller_info.get(self._mac, {}), self._aliases
+        )
+        if value is not None:
+            return value
+        if self._field == "firmware_version":
+            return self._controller.get(CONF_FIRMWARE_VERSION) or None
+        if self._field == "protocol_version":
+            return self._controller.get(CONF_PROTOCOL_VERSION) or None
+        return None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Expose the original API field name and controller MAC."""
+        info = self.coordinator.controller_info.get(self._mac, {})
+        normalized_aliases = set(self._aliases)
+        source_key = next(
+            (
+                key for key in info
+                if _normalise_key(key) in normalized_aliases
+            ),
+            None,
+        )
+        return {
+            "mac_address": self._mac,
+            "api_field": source_key,
         }
