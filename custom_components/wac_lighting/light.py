@@ -307,6 +307,15 @@ class WACInstallationGroupLight(LightEntity):
         if not modes:
             modes.add(ColorMode.BRIGHTNESS)
         self._attr_supported_color_modes = modes
+        if ColorMode.COLOR_TEMP in modes:
+            ranges = [
+                WACGroupLight._fixture_kelvin_range(fixture)
+                for item in members
+                if (fixture := (item["controller"].coordinator.data or {}).get(item["address"]))
+                and fixture.get("type") in TUNABLE_WHITE_TYPES | {TYPE_RGBW}
+            ]
+            self._attr_min_color_temp_kelvin = min(item[0] for item in ranges)
+            self._attr_max_color_temp_kelvin = max(item[1] for item in ranges)
 
     async def async_added_to_hass(self) -> None:
         """Listen to each member controller's independent coordinator."""
