@@ -6,6 +6,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.wac_lighting.const import (
     CONF_CONTROLLERS,
     CONF_FIRMWARE_VERSION,
+    CONF_HOST,
+    CONF_PORT,
     CONF_LOCATION_ID,
     CONF_MAC,
     CONF_NAME,
@@ -23,7 +25,8 @@ def _controller():
     return {
         CONF_MAC: "00:11:22:33:44:55",
         CONF_NAME: "Garden controller",
-        "host": "192.0.2.10",
+        CONF_HOST: "192.0.2.10",
+        CONF_PORT: 80,
         CONF_FIRMWARE_VERSION: "01.04.0196",
         CONF_PROTOCOL_VERSION: "1.2",
     }
