@@ -213,10 +213,26 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         await self.async_set_unique_id(INSTALLATION_UNIQUE_ID)
         self._abort_if_unique_id_configured()
-        return self.async_create_entry(
-            title=name,
-            data={},
-            subentries=[_subentry_data(data)],
+        self._discovered = data
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Confirm the first discovered controller and installation."""
+        if user_input is not None:
+            return self.async_create_entry(
+                title=self._discovered[CONF_NAME],
+                data={},
+                subentries=[_subentry_data(self._discovered)],
+            )
+        return self.async_show_form(
+            step_id="confirm",
+            description_placeholders={
+                "name": self._discovered[CONF_NAME],
+                "host": self._discovered[CONF_HOST],
+                "mac": self._discovered.get(CONF_MAC, "not advertised"),
+            },
         )
 
 
