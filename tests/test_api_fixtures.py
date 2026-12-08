@@ -1,8 +1,6 @@
 """JSON-backed contract tests for the WAC controller REST API."""
 from __future__ import annotations
 
-from unittest.mock import MagicMock
-
 from custom_components.wac_lighting.coordinator import WACApi
 
 
