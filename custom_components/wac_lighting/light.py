@@ -13,6 +13,7 @@ from homeassistant.components.light import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -45,40 +46,84 @@ async def async_setup_entry(
 ) -> None:
     """Create all fixture and location-wide group lights."""
     coordinator: WACDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
-    known_fixtures: set[FixtureKey] = set()
-    known_groups: set[int] = set()
+    fixture_entities: dict[FixtureKey, WACFixtureLight] = {}
+    group_entities: dict[int, WACGroupLight] = {}
+    location_id = str(entry.data[CONF_LOCATION_ID])
+
+    def supported_group_members(group: dict[str, Any]) -> list[FixtureKey]:
+        return [
+            key for key in group.get("members", [])
+            if key in coordinator.data
+            and coordinator.data[key].get("type") in SUPPORTED_LIGHT_TYPES
+        ]
+
+    def prune_stale_registry_entities() -> None:
+        # On setup/reload, remove stale entity-registry entries only when all
+        # controllers returned a complete inventory. If a controller is
+        # unreachable, keep its existing entities for the next successful scan.
+        if any(coordinator.controller_errors.values()):
+            return
+        valid_ids = {
+            f"{location_id}_{mac}_{address}"
+            for mac, address in coordinator.data
+            if coordinator.data[(mac, address)].get("type") in SUPPORTED_LIGHT_TYPES
+        }
+        valid_ids.update(
+            f"{location_id}_group_{address}"
+            for address, group in coordinator.groups.items()
+            if supported_group_members(group)
+        )
+        registry = er.async_get(hass)
+        for registered in er.async_entries_for_config_entry(registry, entry.entry_id):
+            if (
+                registered.domain == "light"
+                and registered.unique_id.startswith(f"{location_id}_")
+                and registered.unique_id not in valid_ids
+            ):
+                registry.async_remove(registered.entity_id)
+
+    def remove_entity(entity: LightEntity) -> None:
+        """Remove an entity and its registry entry after inventory reconciliation."""
+        hass.async_create_task(entity.async_remove(force_remove=True))
 
     def add_new_entities() -> None:
         new_entities: list[LightEntity] = []
-        for key, fixture in coordinator.data.items():
-            if key in known_fixtures:
-                continue
-            known_fixtures.add(key)
-            if fixture.get("type") not in SUPPORTED_LIGHT_TYPES:
-                _LOGGER.debug(
-                    "Skipping WAC fixture %s on %s with unsupported type %s",
-                    key[1], key[0], fixture.get("type"),
+        current_fixtures = {
+            key for key, fixture in coordinator.data.items()
+            if fixture.get("type") in SUPPORTED_LIGHT_TYPES
+        }
+        for key in set(fixture_entities) - current_fixtures:
+            remove_entity(fixture_entities.pop(key))
+        for key in current_fixtures:
+            if key not in fixture_entities:
+                fixture_entities[key] = WACFixtureLight(
+                    coordinator, entry, key, coordinator.data[key]
                 )
-                continue
-            new_entities.append(WACFixtureLight(coordinator, entry, key, fixture))
+                new_entities.append(fixture_entities[key])
 
-        for address, group in coordinator.groups.items():
-            if address in known_groups:
-                continue
-            known_groups.add(address)
-            members = [
-                key for key in group.get("members", [])
-                if key in coordinator.data
-                and coordinator.data[key].get("type") in SUPPORTED_LIGHT_TYPES
-            ]
-            if not members:
-                _LOGGER.debug("Skipping WAC group %s without supported light members", address)
-                continue
-            new_entities.append(WACGroupLight(coordinator, entry, address, group, members))
+        current_groups = {
+            address: (group, supported_group_members(group))
+            for address, group in coordinator.groups.items()
+        }
+        current_groups = {
+            address: (group, members)
+            for address, (group, members) in current_groups.items()
+            if members
+        }
+        for address in set(group_entities) - set(current_groups):
+            remove_entity(group_entities.pop(address))
+        for address, (group, members) in current_groups.items():
+            if address in group_entities:
+                group_entities[address].update_group(group, members)
+            else:
+                entity = WACGroupLight(coordinator, entry, address, group, members)
+                group_entities[address] = entity
+                new_entities.append(entity)
 
         if new_entities:
             async_add_entities(new_entities)
 
+    prune_stale_registry_entities()
     add_new_entities()
     entry.async_on_unload(coordinator.async_add_listener(add_new_entities))
 
@@ -266,7 +311,11 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         self._attr_device_info = {
             "identifiers": {(DOMAIN, f"location_{location_id}")},
         }
-        member_fixtures = [coordinator.data[key] for key in members if key in coordinator.data]
+        self._set_group_capabilities()
+
+    def _set_group_capabilities(self) -> None:
+        """Recalculate supported modes from the group's current membership."""
+        member_fixtures = self._member_fixtures
         member_types = {fixture.get("type") for fixture in member_fixtures}
         modes: set[ColorMode] = set()
         if member_types & (TUNABLE_WHITE_TYPES | {TYPE_RGBW}):
@@ -284,6 +333,18 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
             ]
             self._attr_min_color_temp_kelvin = min(item[0] for item in ranges)
             self._attr_max_color_temp_kelvin = max(item[1] for item in ranges)
+        else:
+            self._attr_min_color_temp_kelvin = None
+            self._attr_max_color_temp_kelvin = None
+
+    def update_group(
+        self, group: dict[str, Any], members: list[FixtureKey]
+    ) -> None:
+        """Refresh this entity from the latest location-wide group inventory."""
+        self._group_name = str(group.get("name") or f"Lighting group {self._address}")
+        self._members = members
+        self._set_group_capabilities()
+        self.async_write_ha_state()
 
     @staticmethod
     def _fixture_kelvin_range(fixture: dict[str, Any]) -> tuple[int, int]:
