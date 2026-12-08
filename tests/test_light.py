@@ -3,13 +3,13 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_COLOR_TEMP_KELVIN,
     ATTR_RGB_COLOR,
     ColorMode,
 )
-import pytest
 
 from custom_components.wac_lighting.light import (
     DEFAULT_MAX_KELVIN,
