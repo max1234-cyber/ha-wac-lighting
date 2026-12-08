@@ -121,7 +121,10 @@ async def test_confirm_creates_one_location_entry(hass):
         "host": "10.1.8.64", "port": 80,
         CONF_MAC: "08:A6:F7:6C:2A:4C", CONF_NAME: "West Controller",
     }
-    result = await flow.async_step_confirm({})
+    with patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
+        flow, "_abort_if_unique_id_configured"
+    ):
+        result = await flow.async_step_confirm({})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Main Residence"
     assert result["data"][CONF_LOCATION_ID] == "loc-1"
@@ -167,10 +170,13 @@ async def test_manual_flow_queries_and_adds_controller(hass):
             "staMac": "08:A6:F7:6C:2A:4C", "deviceName": "West Controller",
         }),
     ):
-        result = await flow.async_step_user({
-            CONF_HOST: "10.1.8.64", CONF_PORT: 80,
-            "location_name": "West Residence",
-        })
+        with patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
+            flow, "_abort_if_unique_id_configured"
+        ):
+            result = await flow.async_step_user({
+                CONF_HOST: "10.1.8.64", CONF_PORT: 80,
+                "location_name": "West Residence",
+            })
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "West Residence"
     assert result["data"][CONF_LOCATION_ID] == "loc-2"
