@@ -140,6 +140,13 @@ async def test_inventory_loads_fixtures_individually_and_merges_groups(hass, ent
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
     api = coordinator.apis[mac]
+    api.read_device_info = AsyncMock(return_value={
+        "result": 0,
+        "deviceName": "West controller",
+        "signalStrength": -61,
+        "firmwareVersion": "01.04.0196",
+        "hardwareVersion": "2",
+    })
     api.list_fixture_addresses = AsyncMock(return_value=[1, 2])
     api.list_groups = AsyncMock(return_value=[
         {"addr": 9, "name": "Odd", "fixture": [1, 2]}
@@ -150,6 +157,10 @@ async def test_inventory_loads_fixtures_individually_and_merges_groups(hass, ent
     ])
     await coordinator.async_refresh_inventory()
     assert set(coordinator.data) == {(mac, 1), (mac, 2)}
+    api.read_device_info.assert_awaited_once_with()
+    assert coordinator.controller_info[mac]["signalStrength"] == -61
+    assert coordinator.controller_info[mac]["firmwareVersion"] == "01.04.0196"
+    assert "result" not in coordinator.controller_info[mac]
     assert [call.args[0] for call in api.read_fixture.await_args_list] == [1, 2]
     assert coordinator.groups[9]["members"] == [(mac, 1), (mac, 2)]
 
