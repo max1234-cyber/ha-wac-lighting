@@ -110,3 +110,29 @@ async def test_connection_sensor_exposes_full_device_query(hass):
         sensor.extra_state_attributes["device_info"]["extraDiagnosticField"]
         == "reported-by-controller"
     )
+
+
+async def test_communication_counter_sensors_read_device_query_fields(hass):
+    coordinator, entry, controller = _coordinator(hass)
+    coordinator.controller_info[controller[CONF_MAC]] = {
+        "TotalSendTimesm": 55,
+        "SendFailTimes": 0,
+        "TotalReceiveTimes": 93,
+    }
+
+    sends = WACControllerMetadataSensor(
+        coordinator, entry, controller, "location-device", "total_sends"
+    )
+    failures = WACControllerMetadataSensor(
+        coordinator, entry, controller, "location-device", "send_failures"
+    )
+    receives = WACControllerMetadataSensor(
+        coordinator, entry, controller, "location-device", "total_receives"
+    )
+
+    assert sends.native_value == 55
+    assert sends.extra_state_attributes["api_field"] == "TotalSendTimesm"
+    assert failures.native_value == 0
+    assert failures.extra_state_attributes["api_field"] == "SendFailTimes"
+    assert receives.native_value == 93
+    assert receives.extra_state_attributes["api_field"] == "TotalReceiveTimes"
