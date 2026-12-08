@@ -37,7 +37,7 @@ Fixture entity IDs are based on the WAC location ID, controller MAC, and fixture
 
 ## Polling and topology refresh
 
-The integration reads topology only during initial setup and when the integration is reloaded:
+The integration reads topology during initial setup, when the integration is reloaded, and during a full reconciliation every hour:
 
 - Fixture address inventory: `POST /fixture`, action 5.
 - Fixture details: `POST /fixture`, action 3.
@@ -45,7 +45,9 @@ The integration reads topology only during initial setup and when the integratio
 
 Fixture details and initial state are read individually, using an address list containing exactly one fixture. Periodic polling also queries each known fixture individually. It does **not** repeatedly retrieve fixture inventories or group membership.
 
-Use Home Assistant's integration **Reload** action after adding or removing fixtures or changing WAC group membership. Reloading rebuilds the location's fixture and group entities from the controllers' current topology.
+Normal fixture state polling continues every 60 seconds. Once per hour, the integration also re-queries each controller's device information, fixture inventory, fixture details and group inventory. This automatically reconciles fixtures added or removed in the WAC app, renamed groups, and changed group membership without requiring a manual reload. If a controller is temporarily unreachable, its last-known fixtures and group memberships are retained until a later successful scan.
+
+When a controller is removed, its fixture light entities are deleted. Group lights are location-wide and are rebuilt from the remaining controllers; groups that still exist keep their entity identity and are updated with the remaining members and capabilities.
 
 Polling and control requests are not serialized behind a shared integration lock. A control command can run while a state poll is in flight. Per-fixture command versions prevent an older poll response from overwriting a newer state returned by a control command.
 
@@ -54,7 +56,8 @@ Polling and control requests are not serialized behind a shared integration lock
 - Zeroconf service: `_easylink._tcp.local.`
 - TXT protocol: `com.waclighting.strut`
 - Controller identity: MAC address
-- Controller display name: advertised Zeroconf service-instance name (or API name for manual setup)
+- Zeroconf discovery name: advertised service-instance name (for example, `WAC_CS_6C2A4C`)
+- Controller display name: `deviceName` returned by the `/device` query, editable during setup
 - New location display name: defaults to `locationId` and can be edited during setup
 - Location identity: `locationId` returned by `POST /device`
 - Default port: 80
