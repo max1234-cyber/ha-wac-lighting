@@ -147,8 +147,8 @@ def test_group_update_rebuilds_members_and_capabilities(entry, coordinator):
     assert entity.name == "Rebuilt"
     assert entity._members == [(MAC, 3)]
     assert entity.supported_color_modes == {ColorMode.BRIGHTNESS}
-    assert entity.min_color_temp_kelvin is None
-    assert entity.max_color_temp_kelvin is None
+    assert entity._attr_min_color_temp_kelvin is None
+    assert entity._attr_max_color_temp_kelvin is None
     entity.async_write_ha_state.assert_called_once_with()
 
 
