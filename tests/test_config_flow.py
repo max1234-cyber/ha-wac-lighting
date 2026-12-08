@@ -182,7 +182,7 @@ async def test_manual_flow_creates_parent_with_first_controller_subentry(hass):
         "post",
         new=AsyncMock(return_value={"result": 0, "addr": [1, 2]}),
     ), patch.object(
-        WACApi, "read_device_info", new=AsyncMock(return_value={"staMac": "08:A6:F7:6C:2A:50"})
+        WACApi, "read_device_info", new=AsyncMock(return_value={"staMac": "08:A6:F7:6C:2A:50", "deviceName": "API Controller Name"})
     ), patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
         flow, "_abort_if_unique_id_configured"
     ):
@@ -190,15 +190,14 @@ async def test_manual_flow_creates_parent_with_first_controller_subentry(hass):
             {
                 CONF_HOST: "10.1.8.70",
                 CONF_PORT: 80,
-                CONF_NAME: "Garden West",
             }
         )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Garden West"
+    assert result["title"] == "API Controller Name"
     assert result["data"] == {}
     controller = result["subentries"][0]
-    assert controller["title"] == "Garden West"
+    assert controller["title"] == "API Controller Name"
     assert controller["data"][CONF_HOST] == "10.1.8.70"
     assert controller["data"][CONF_MAC] == "08:A6:F7:6C:2A:50"
 
@@ -208,6 +207,7 @@ async def test_manual_flow_does_not_offer_an_editable_mac_field(hass):
     flow.hass = hass
     result = await flow.async_step_user()
     assert CONF_MAC not in result["data_schema"].schema
+    assert CONF_NAME not in result["data_schema"].schema
 
 
 def _parent_entry(hass):
@@ -244,7 +244,7 @@ async def test_controller_subentry_flow_adds_another_controller(hass):
         new=AsyncMock(return_value={"result": 0, "addr": [1, 2]}),
     )
     with patch.object(
-        WACApi, "read_device_info", new=AsyncMock(return_value={"staMac": "08:A6:F7:6C:2A:4D"})
+        WACApi, "read_device_info", new=AsyncMock(return_value={"staMac": "08:A6:F7:6C:2A:4D", "deviceName": "API Controller Name"})
     ):
         result = await _run_controller_subentry(
             hass,
@@ -257,7 +257,7 @@ async def test_controller_subentry_flow_adds_another_controller(hass):
         )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Garden West"
+    assert result["title"] == "API Controller Name"
     assert result["data"][CONF_HOST] == "10.1.8.65"
     assert result["unique_id"] == "08:A6:F7:6C:2A:4D"
 
