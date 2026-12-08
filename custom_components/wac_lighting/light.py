@@ -313,12 +313,6 @@ class WACInstallationGroupLight(LightEntity):
         self._members = members
         digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
         self._attr_unique_id = f"installation_group_{digest}"
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, f"installation_group_{digest}")},
-            "name": name,
-            "manufacturer": "WAC Lighting",
-            "model": "ColorScaping group",
-        }
         types = {
             (item["controller"].coordinator.data or {}).get(item["address"], {}).get("type")
             for item in members
@@ -344,8 +338,14 @@ class WACInstallationGroupLight(LightEntity):
     async def async_added_to_hass(self) -> None:
         """Listen to each member controller's independent coordinator."""
         await super().async_added_to_hass()
-        for controller in {item["controller"].identifier: item["controller"] for item in self._members}.values():
-            self.async_on_remove(controller.coordinator.async_add_listener(self._handle_coordinator_update))
+        controllers = {
+            item["controller"].identifier: item["controller"]
+            for item in self._members
+        }
+        for controller in controllers.values():
+            self.async_on_remove(
+                controller.coordinator.async_add_listener(self.async_write_ha_state)
+            )
 
     @property
     def name(self) -> str:
@@ -515,7 +515,7 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
     ) -> None:
         super().__init__(coordinator)
         self._address = address
-        self._group_name = f"{controller.title} · {group.get('name') or f'Lighting group {address}'}"
+        self._group_name = str(group.get("name") or f"Lighting group {address}")
         self._members = members
         self._attr_unique_id = f"{controller.identifier}_group_{address}"
         self._attr_device_info = {
