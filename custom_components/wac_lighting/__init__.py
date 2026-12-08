@@ -9,13 +9,9 @@ from homeassistant.helpers import device_registry as dr
 
 from .const import (
     CONF_CONTROLLERS,
-    CONF_FIRMWARE_VERSION,
-    CONF_HOST,
     CONF_LOCATION_ID,
     CONF_MAC,
     CONF_NAME,
-    CONF_PORT,
-    CONTROLLER_MODEL,
     DOMAIN,
     MANUFACTURER,
     MODEL,
@@ -39,7 +35,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     location_id = str(entry.data[CONF_LOCATION_ID])
     location_identifier = (DOMAIN, f"location_{location_id}")
 
-    device_registry.async_get_or_create(
+    location_device = device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={location_identifier},
         manufacturer=MANUFACTURER,
@@ -49,18 +45,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     for controller in entry.data[CONF_CONTROLLERS]:
         mac = controller[CONF_MAC]
-        host = controller[CONF_HOST]
-        port = int(controller[CONF_PORT])
-        device_registry.async_get_or_create(
+        device_registry.async_get_or_create_child(
             config_entry_id=entry.entry_id,
+            parent_device_id=location_device.id,
             identifiers={(DOMAIN, f"controller_{mac}")},
-            via_device=location_identifier,
-            manufacturer=MANUFACTURER,
-            model=CONTROLLER_MODEL,
             name=controller.get(CONF_NAME) or f"WAC Controller {mac[-5:].replace(':', '')}",
-            configuration_url=f"http://{host}:{port}",
-            serial_number=mac,
-            sw_version=controller.get(CONF_FIRMWARE_VERSION) or None,
         )
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
