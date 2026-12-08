@@ -332,7 +332,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
         updated = dict(self.data or {})
         for key, fixture in poll_results.items():
             if self._fixture_versions.get(key, 0) == poll_versions[key]:
-                updated[key] = fixture
+                updated[key] = {**updated.get(key, {}), **fixture}
         return updated
 
     async def async_control_fixture(
