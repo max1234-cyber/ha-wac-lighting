@@ -139,7 +139,6 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 {
                     vol.Required(CONF_HOST): str,
                     vol.Optional(CONF_PORT, default=DEFAULT_PORT): int,
-                    vol.Optional(CONF_MAC, default=""): str,
                     vol.Optional(CONF_NAME): str,
                 }
             ),
@@ -152,10 +151,6 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Validate a controller's API before saving it."""
         host = str(user_input[CONF_HOST]).strip()
         port = int(user_input.get(CONF_PORT, DEFAULT_PORT))
-        mac_input = str(user_input.get(CONF_MAC, "")).strip()
-        mac = _normalise_mac(mac_input) if mac_input else None
-        if mac_input and mac is None:
-            return {}, "invalid_mac"
         api = WACApi(async_get_clientsession(self.hass), host, port)
         try:
             response = await api.post("/fixture", {"action": 5})
@@ -163,9 +158,11 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 raise HomeAssistantError(
                     "WAC fixture-list response did not contain an address list"
                 )
+            device_info = await api.read_device_info()
         except (HomeAssistantError, OSError) as err:
             _LOGGER.warning("Could not validate WAC controller %s:%s: %s", host, port, err)
             return {}, "cannot_connect"
+        mac = _normalise_mac(str(device_info.get("staMac") or device_info.get("mac") or ""))
         name = str(user_input.get(CONF_NAME) or "").strip()
         if not name:
             name = f"WAC ColorScaping {mac[-5:].replace(':', '')}" if mac else host
@@ -259,34 +256,30 @@ class WACControllerSubentryFlow(ConfigSubentryFlow):
         if user_input is not None:
             host = str(user_input[CONF_HOST]).strip()
             port = int(user_input.get(CONF_PORT, DEFAULT_PORT))
-            mac_input = str(user_input.get(CONF_MAC, "")).strip()
-            mac = _normalise_mac(mac_input) if mac_input else None
-            if mac_input and mac is None:
-                errors[CONF_MAC] = "invalid_mac"
+            api = WACApi(async_get_clientsession(self.hass), host, port)
+            try:
+                response = await api.post("/fixture", {"action": 5})
+                if not isinstance(response.get("addr"), list):
+                    raise HomeAssistantError("Invalid fixture-list response")
+                device_info = await api.read_device_info()
+            except (HomeAssistantError, OSError) as err:
+                _LOGGER.warning("Could not validate WAC controller %s:%s: %s", host, port, err)
+                errors["base"] = "cannot_connect"
             else:
-                api = WACApi(async_get_clientsession(self.hass), host, port)
-                try:
-                    response = await api.post("/fixture", {"action": 5})
-                    if not isinstance(response.get("addr"), list):
-                        raise HomeAssistantError("Invalid fixture-list response")
-                except (HomeAssistantError, OSError) as err:
-                    _LOGGER.warning("Could not validate WAC controller %s:%s: %s", host, port, err)
-                    errors["base"] = "cannot_connect"
-                else:
-                    name = str(user_input.get(CONF_NAME) or "").strip()
-                    if not name:
-                        name = f"WAC ColorScaping {mac[-5:].replace(':', '')}" if mac else host
-                    data = _controller_data(host, port, name, mac=mac)
-                    return self.async_create_entry(
-                        title=name, data=data, unique_id=_controller_unique_id(data)
-                    )
+                mac = _normalise_mac(str(device_info.get("staMac") or device_info.get("mac") or ""))
+                name = str(user_input.get(CONF_NAME) or "").strip()
+                if not name:
+                    name = f"WAC ColorScaping {mac[-5:].replace(':', '')}" if mac else host
+                data = _controller_data(host, port, name, mac=mac)
+                return self.async_create_entry(
+                    title=name, data=data, unique_id=_controller_unique_id(data)
+                )
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_HOST): str,
                     vol.Optional(CONF_PORT, default=DEFAULT_PORT): int,
-                    vol.Optional(CONF_MAC, default=""): str,
                     vol.Optional(CONF_NAME): str,
                 }
             ),
@@ -303,17 +296,21 @@ class WACControllerSubentryFlow(ConfigSubentryFlow):
         if user_input is not None:
             host = str(user_input[CONF_HOST]).strip()
             port = int(user_input.get(CONF_PORT, DEFAULT_PORT))
-            mac_input = str(user_input.get(CONF_MAC, "")).strip()
-            mac = _normalise_mac(mac_input) if mac_input else None
-            if mac_input and mac is None:
-                errors[CONF_MAC] = "invalid_mac"
+            api = WACApi(async_get_clientsession(self.hass), host, port)
+            try:
+                await api.post("/fixture", {"action": 5})
+                device_info = await api.read_device_info()
+            except (HomeAssistantError, OSError):
+                errors["base"] = "cannot_connect"
             else:
-                api = WACApi(async_get_clientsession(self.hass), host, port)
-                try:
-                    await api.post("/fixture", {"action": 5})
-                except (HomeAssistantError, OSError):
-                    errors["base"] = "cannot_connect"
+                existing_mac = _normalise_mac(str(subentry.data.get(CONF_MAC) or ""))
+                reported_mac = _normalise_mac(
+                    str(device_info.get("staMac") or device_info.get("mac") or "")
+                )
+                if existing_mac and reported_mac and existing_mac != reported_mac:
+                    errors["base"] = "identity_mismatch"
                 else:
+                    mac = existing_mac or reported_mac
                     name = str(user_input.get(CONF_NAME) or "").strip() or host
                     data = _controller_data(host, port, name, mac=mac)
                     return self.async_update_and_abort(
@@ -321,7 +318,7 @@ class WACControllerSubentryFlow(ConfigSubentryFlow):
                         subentry,
                         title=name,
                         data=data,
-                        unique_id=_controller_unique_id(data),
+                        unique_id=subentry.unique_id,
                     )
         return self.async_show_form(
             step_id="reconfigure",
@@ -330,7 +327,6 @@ class WACControllerSubentryFlow(ConfigSubentryFlow):
                     {
                         vol.Required(CONF_HOST): str,
                         vol.Optional(CONF_PORT, default=DEFAULT_PORT): int,
-                        vol.Optional(CONF_MAC, default=""): str,
                         vol.Optional(CONF_NAME): str,
                     }
                 ),
