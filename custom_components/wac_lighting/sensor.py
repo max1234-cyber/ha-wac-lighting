@@ -35,6 +35,9 @@ async def async_setup_entry(
     """Create controller and fixture diagnostic sensors."""
     installation: WACInstallationRuntime = hass.data[DOMAIN][entry.entry_id]
 
+    if not installation.controllers:
+        async_add_entities([WACInstallationStatusSensor()])
+
     for controller in installation.controllers:
         controller_entities = [
             WACControllerDiagnosticSensor(controller, key, name, field)
@@ -66,6 +69,27 @@ async def async_setup_entry(
 
         add_fixture_sensors()
         entry.async_on_unload(controller.coordinator.async_add_listener(add_fixture_sensors))
+
+
+class WACInstallationStatusSensor(SensorEntity):
+    """Report an intentionally empty installation while no controllers are configured."""
+
+    _attr_has_entity_name = False
+    _attr_name = "WAC Lighting installation status"
+    _attr_icon = "mdi:lan-pending"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = True
+
+    def __init__(self) -> None:
+        self._attr_unique_id = "installation_status"
+
+    @property
+    def native_value(self) -> str:
+        return "No controllers configured"
+
+    @property
+    def available(self) -> bool:
+        return True
 
 
 class WACControllerDiagnosticSensor(
