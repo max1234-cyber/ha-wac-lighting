@@ -112,7 +112,7 @@ async def test_setup_entry_creates_controller_fixture_and_group_entities(
         None,
     )
     assert controller is not None
-    assert controller.name == "Garden East"  # mDNS subentry title wins over API name
+    assert controller.name == "Controller internal name"  # API-reported name wins
     assert controller.manufacturer == "WAC Lighting"
     assert controller.model == "ColorScaping Transformer"
 
