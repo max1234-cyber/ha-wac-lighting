@@ -207,23 +207,49 @@ async def test_manual_flow_rejects_invalid_mac_without_connecting(hass):
     assert result["errors"]["base"] == "invalid_mac"
 
 
+def _parent_entry(hass):
+    """Add the parent installation required by a controller subentry flow."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="WAC Lighting",
+        data={},
+        unique_id=INSTALLATION_UNIQUE_ID,
+        subentries_data=[],
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def _run_controller_subentry(hass, user_input, *, post_mock=None):
+    """Run a controller subentry through Home Assistant's real flow manager."""
+    entry = _parent_entry(hass)
+    manager = hass.config_entries.subentries
+    result = await manager.async_init(
+        (entry.entry_id, "controller"),
+        context={"source": SOURCE_USER},
+    )
+    if post_mock is None:
+        return await manager.async_configure(result["flow_id"], user_input)
+    with post_mock:
+        return await manager.async_configure(result["flow_id"], user_input)
+
+
 async def test_controller_subentry_flow_adds_another_controller(hass):
-    flow = WACControllerSubentryFlow()
-    flow.hass = hass
-    flow.context = {"source": SOURCE_USER}
-    with patch.object(
+    post_mock = patch.object(
         WACApi,
         "post",
         new=AsyncMock(return_value={"result": 0, "addr": [1, 2]}),
-    ):
-        result = await flow.async_step_user(
-            {
-                CONF_HOST: "10.1.8.65",
-                CONF_PORT: 80,
-                CONF_MAC: "08-a6-f7-6c-2a-4d",
-                CONF_NAME: "Garden West",
-            }
-        )
+    )
+    result = await _run_controller_subentry(
+        hass,
+        {
+            CONF_HOST: "10.1.8.65",
+            CONF_PORT: 80,
+            CONF_MAC: "08-a6-f7-6c-2a-4d",
+            CONF_NAME: "Garden West",
+        },
+        post_mock=post_mock,
+    )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Garden West"
@@ -232,12 +258,9 @@ async def test_controller_subentry_flow_adds_another_controller(hass):
 
 
 async def test_controller_subentry_flow_rejects_invalid_mac(hass):
-    flow = WACControllerSubentryFlow()
-    flow.hass = hass
-    flow.context = {"source": SOURCE_USER}
-
-    result = await flow.async_step_user(
-        {CONF_HOST: "10.1.8.65", CONF_PORT: 80, CONF_MAC: "invalid"}
+    result = await _run_controller_subentry(
+        hass,
+        {CONF_HOST: "10.1.8.65", CONF_PORT: 80, CONF_MAC: "invalid"},
     )
 
     assert result["type"] is FlowResultType.FORM
@@ -245,17 +268,16 @@ async def test_controller_subentry_flow_rejects_invalid_mac(hass):
 
 
 async def test_controller_subentry_flow_reports_connection_error(hass):
-    flow = WACControllerSubentryFlow()
-    flow.hass = hass
-    flow.context = {"source": SOURCE_USER}
-    with patch.object(
+    post_mock = patch.object(
         WACApi,
         "post",
         new=AsyncMock(side_effect=HomeAssistantError("offline")),
-    ):
-        result = await flow.async_step_user(
-            {CONF_HOST: "10.1.8.65", CONF_PORT: 80}
-        )
+    )
+    result = await _run_controller_subentry(
+        hass,
+        {CONF_HOST: "10.1.8.65", CONF_PORT: 80},
+        post_mock=post_mock,
+    )
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"]["base"] == "cannot_connect"
