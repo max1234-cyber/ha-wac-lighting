@@ -62,7 +62,7 @@ def _reported_mac(device_info: dict[str, Any], advertised_mac: str = "") -> str 
 class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Add individual controllers to logical WAC locations."""
 
-    VERSION = 2
+    VERSION = 1
 
     def __init__(self) -> None:
         self._controller: dict[str, Any] = {}
