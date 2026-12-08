@@ -84,7 +84,16 @@ async def test_fixture_control_action_four_payload_and_response(session, wac_api
         4101, {"status": True, "level": 6000}
     )
 
-    assert response == {"result": 0}
+    assert response["result"] == "0"
+    assert response["action"] == 4
+    assert response["state"] == {
+        "status": False,
+        "level": 6017,
+        "online": True,
+        "mode": 4,
+        "colormode": "DIM",
+        "requestedMode": 1,
+    }
     assert session.post.call_args.kwargs["json"] == {
         "action": 4,
         "addr": 4101,
