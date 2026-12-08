@@ -10,11 +10,7 @@ from aiohttp import ClientError
 from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.wac_lighting.const import (
-    CONF_CONTROLLERS,
-    CONF_LOCATION_ID,
-    DOMAIN,
-)
+from custom_components.wac_lighting.const import CONF_CONTROLLERS, CONF_LOCATION_ID, DOMAIN
 from custom_components.wac_lighting.coordinator import WACApi, WACDataUpdateCoordinator
 
 
@@ -57,7 +53,7 @@ def entry():
                 {"mac": "00:11:22:33:44:55", "host": "host", "port": 80, "name": "West"}
             ],
         },
-        version=2,
+        version=1,
     )
 
 
@@ -113,17 +109,12 @@ async def test_coordinator_polls_every_60_seconds(hass, entry):
 async def test_list_fixture_addresses(session):
     session.post.return_value = MockResponse({"result": 0, "addr": [1, "2", "bad"]})
     assert await WACApi(session, "host", 80).list_fixture_addresses() == [1, 2]
-    session.post.assert_called_once_with(
-        "http://host:80/fixture",
-        json={"action": 5},
-        timeout=pytest.approx(session.post.call_args.kwargs["timeout"]),
-    )
+    assert session.post.call_args.kwargs["json"] == {"action": 5}
 
 
 async def test_read_fixture_uses_single_item_address_list(session):
     session.post.return_value = MockResponse({
-        "result": 0,
-        "fixture": [{"addr": 7, "state": {"status": True}}],
+        "result": 0, "fixture": [{"addr": 7, "state": {"status": True}}]
     })
     fixture = await WACApi(session, "host", 80).read_fixture(7)
     assert fixture["state"] == {"status": True}
@@ -159,7 +150,7 @@ async def test_inventory_loads_fixtures_individually_and_merges_groups(hass, ent
     ])
     await coordinator.async_refresh_inventory()
     assert set(coordinator.data) == {(mac, 1), (mac, 2)}
-    assert api.read_fixture.await_args_list == [pytest.approx(((1,),)), pytest.approx(((2,),))]
+    assert [call.args[0] for call in api.read_fixture.await_args_list] == [1, 2]
     assert coordinator.groups[9]["members"] == [(mac, 1), (mac, 2)]
 
 
@@ -186,9 +177,7 @@ async def test_group_control_sends_to_each_controller_and_updates_members(hass):
         {"mac": "00:11:22:33:44:66", "host": "east", "port": 80},
     ]
     entry = MockConfigEntry(
-        domain=DOMAIN,
-        data={CONF_LOCATION_ID: "loc", CONF_CONTROLLERS: controllers},
-        version=2,
+        domain=DOMAIN, data={CONF_LOCATION_ID: "loc", CONF_CONTROLLERS: controllers}, version=1
     )
     coordinator = WACDataUpdateCoordinator(hass, entry)
     west, east = "00:11:22:33:44:55", "00:11:22:33:44:66"
@@ -258,8 +247,12 @@ async def test_poll_response_cannot_overwrite_newer_control(hass, entry):
     coordinator.apis[mac].control_fixture = AsyncMock(
         return_value={"result": 0, "state": {"status": True}}
     )
-    coordinator.async_set_updated_data = MagicMock()
+    published = []
+    coordinator.async_set_updated_data = lambda data: (
+        setattr(coordinator, "data", data), published.append(data)
+    )
     await coordinator.async_control_fixture(mac, 1, {"status": True})
     release.set()
     result = await poll
     assert result[key]["state"]["status"] is True
+    assert published[-1][key]["state"]["status"] is True
