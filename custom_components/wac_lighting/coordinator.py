@@ -10,13 +10,12 @@ from aiohttp import ClientError, ClientSession, ClientTimeout
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import CONF_CONTROLLERS, CONF_LOCATION_ID, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 FixtureKey = tuple[str, int]
-
 WAC_ERROR_CODES = {"-6": "SCM communication error (STRUT_SCM_COMM_ERROR)"}
 
 
@@ -94,13 +93,12 @@ class WACApi:
                 item for item in fixtures
                 if isinstance(item, dict) and item.get("addr") is not None
             ]
-        # Some firmware returns the one-item result at the top level.
         if len(addresses) == 1 and response.get("addr") is not None:
             return [response]
         raise HomeAssistantError("WAC fixture read did not contain a fixture list")
 
     async def read_fixture(self, address: int) -> dict[str, Any]:
-        """Read one fixture using the normal list payload with exactly one address."""
+        """Read one fixture using a one-element address list."""
         fixtures = await self.read_fixtures([address])
         for fixture in fixtures:
             try:
@@ -113,10 +111,17 @@ class WACApi:
     async def list_groups(self) -> list[dict[str, Any]]:
         """Read user-created group definitions and local fixture membership."""
         response = await self.post("/group", {"action": 5})
-        addresses = response.get("addr", [])
-        if not isinstance(addresses, list):
+        raw_addresses = response.get("addr", [])
+        if not isinstance(raw_addresses, list):
             raise HomeAssistantError("WAC group list did not contain an address list")
-        addresses = [int(address) for address in addresses if str(address) != "255"]
+        addresses: list[int] = []
+        for value in raw_addresses:
+            try:
+                address = int(value)
+            except (TypeError, ValueError):
+                continue
+            if address != 255:
+                addresses.append(address)
         if not addresses:
             return []
         response = await self.post("/group", {"action": 3, "addr": addresses})
@@ -165,7 +170,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
             mac: None for mac in self.controllers
         }
         self._fixture_keys: list[FixtureKey] = []
-        self._poll_lock = asyncio.Lock()
+        self._fixture_versions: dict[FixtureKey, int] = {}
         super().__init__(
             hass,
             _LOGGER,
@@ -184,24 +189,21 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 addresses, groups = await asyncio.gather(
                     api.list_fixture_addresses(), api.list_groups()
                 )
-                fixtures = []
-                # Deliberately query one fixture at a time. The controller's
-                # bulk state request can occupy its API for several seconds.
                 for address in addresses:
                     try:
-                        fixtures.append(await api.read_fixture(address))
+                        fixture = await api.read_fixture(address)
                     except HomeAssistantError as err:
                         _LOGGER.warning(
                             "Could not read WAC fixture %s on controller %s: %s",
                             address, mac, err,
                         )
-                for fixture in fixtures:
+                        continue
                     try:
-                        address = int(fixture["addr"])
+                        fixture_address = int(fixture["addr"])
                     except (KeyError, TypeError, ValueError):
                         continue
                     fixture["controller_mac"] = mac
-                    new_fixtures[(mac, address)] = fixture
+                    new_fixtures[(mac, fixture_address)] = fixture
 
                 for group in groups:
                     try:
@@ -240,18 +242,17 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
             group["members"] = list(dict.fromkeys(group["members"]))
         self.groups = merged_groups
         self._fixture_keys = list(new_fixtures)
+        self._fixture_versions = {key: self._fixture_versions.get(key, 0) for key in self._fixture_keys}
         self.async_set_updated_data(new_fixtures)
 
     async def _async_update_data(self) -> dict[FixtureKey, dict[str, Any]]:
-        """Poll each known fixture individually; never rescan topology here."""
-        # Do not hold a global API lock: a user command can be sent while a
-        # state request is in flight. Each request contains only one fixture.
-        updated = dict(self.data or {})
-        if not self._fixture_keys:
-            return updated
+        """Poll each known fixture individually without rescanning topology."""
+        poll_results: dict[FixtureKey, dict[str, Any]] = {}
+        poll_versions: dict[FixtureKey, int] = {}
 
-        async def poll_fixture(key: FixtureKey) -> None:
+        for key in self._fixture_keys:
             mac, address = key
+            version = self._fixture_versions.get(key, 0)
             try:
                 fixture = await self.apis[mac].read_fixture(address)
             except HomeAssistantError as err:
@@ -260,21 +261,27 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                     "WAC state poll failed for fixture %s on %s: %s",
                     address, mac, err,
                 )
-                return
-            fixture["controller_mac"] = mac
-            updated[key] = fixture
-            self.controller_errors[mac] = None
+                continue
+            if self._fixture_versions.get(key, 0) == version:
+                fixture["controller_mac"] = mac
+                poll_results[key] = fixture
+                poll_versions[key] = version
+                self.controller_errors[mac] = None
 
-        # Sequential polling keeps load on each controller modest. Control
-        # requests remain concurrent and are not serialized behind this loop.
-        for key in self._fixture_keys:
-            await poll_fixture(key)
+        # Merge into the latest coordinator data after awaits. A command may
+        # have completed while a poll was in flight; its newer state wins.
+        updated = dict(self.data or {})
+        for key, fixture in poll_results.items():
+            if self._fixture_versions.get(key, 0) == poll_versions[key]:
+                updated[key] = fixture
         return updated
 
     async def async_control_fixture(
         self, mac: str, address: int, state: dict[str, Any]
     ) -> None:
         """Control one fixture and publish its resulting state."""
+        key = (mac, address)
+        self._fixture_versions[key] = self._fixture_versions.get(key, 0) + 1
         response = await self.apis[mac].control_fixture(address, state)
         returned_state = response.get("state")
         if not isinstance(returned_state, dict):
@@ -282,29 +289,28 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
             returned_state = fixture.get("state")
         if not isinstance(returned_state, dict):
             raise HomeAssistantError(f"WAC API did not return state for fixture {address}")
-        key = (mac, address)
         updated = dict(self.data or {})
         current = dict(updated.get(key, {}))
         current["controller_mac"] = mac
         current["state"] = returned_state
         updated[key] = current
+        self.controller_errors[mac] = None
         self.async_set_updated_data(updated)
 
     async def async_control_group(self, address: int, state: dict[str, Any]) -> None:
-        """Control a location-wide group on every controller exposing that group."""
+        """Control a location-wide group on every controller exposing it."""
         group = self.groups.get(address)
         if group is None:
             raise HomeAssistantError(f"Unknown WAC group {address}")
+        members: list[FixtureKey] = group["members"]
+        for key in members:
+            self._fixture_versions[key] = self._fixture_versions.get(key, 0) + 1
         controllers = sorted(group["controllers"])
-        # A location-wide group may be represented by a local group on several
-        # controllers. Send the command to each representation concurrently.
         await asyncio.gather(*(
             self.apis[mac].control_group(address, state) for mac in controllers
         ))
-        # Optimistically update member state instead of issuing a long sequence
-        # of follow-up reads after the group command.
         updated = dict(self.data or {})
-        for key in group["members"]:
+        for key in members:
             current = dict(updated.get(key, {}))
             current_state = dict(current.get("state") or {})
             current_state.update(state)
