@@ -95,7 +95,9 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         location_name = info.get("locationName") or device_name
         self._location_id = str(location_id).strip()
         self._location_name = str(location_name or f"WAC Location {location_id}").strip()
-        self._controller_name = str(device_name or f"WAC Controller {mac[-5:].replace(':', '')}").strip()
+        self._controller_name = str(
+            device_name or f"WAC Controller {mac[-5:].replace(':', '')}"
+        ).strip()
         self._controller = {
             CONF_HOST: host,
             CONF_PORT: port,
@@ -111,29 +113,37 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Create a location entry or append this controller to an existing one."""
         mac = self._controller[CONF_MAC]
         location_id = self._location_id
+        current_entries = self._async_current_entries()
         existing_location = next(
             (
-                entry for entry in self._async_current_entries()
+                entry for entry in current_entries
                 if str(entry.data.get(CONF_LOCATION_ID, "")) == location_id
             ),
             None,
         )
-        for entry in self._async_current_entries():
+        for entry in current_entries:
             for controller in entry.data.get(CONF_CONTROLLERS, []):
-                if controller.get(CONF_MAC) == mac:
-                    if str(entry.data.get(CONF_LOCATION_ID, "")) == location_id:
-                        updated = dict(controller)
-                        updated.update(self._controller)
-                        controllers = [
-                            updated if item.get(CONF_MAC) == mac else item
-                            for item in entry.data[CONF_CONTROLLERS]
-                        ]
-                        self.hass.config_entries.async_update_entry(
-                            entry, data={**entry.data, CONF_CONTROLLERS: controllers}
-                        )
-                        await self.hass.config_entries.async_reload(entry.entry_id)
-                        return self.async_abort(reason="controller_updated")
-                    return self.async_abort(reason="controller_already_configured")
+                if controller.get(CONF_MAC) != mac:
+                    continue
+                if str(entry.data.get(CONF_LOCATION_ID, "")) == location_id:
+                    updated_controller = dict(controller)
+                    updated_controller.update(self._controller)
+                    controllers = [
+                        updated_controller if item.get(CONF_MAC) == mac else item
+                        for item in entry.data[CONF_CONTROLLERS]
+                    ]
+                    self.hass.config_entries.async_update_entry(
+                        entry,
+                        data={
+                            **entry.data,
+                            CONF_LOCATION_NAME: self._location_name,
+                            CONF_CONTROLLERS: controllers,
+                        },
+                        title=self._location_name,
+                    )
+                    await self.hass.config_entries.async_reload(entry.entry_id)
+                    return self.async_abort(reason="controller_updated")
+                return self.async_abort(reason="controller_already_configured")
 
         if existing_location is not None:
             controllers = [
@@ -142,7 +152,12 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             ]
             self.hass.config_entries.async_update_entry(
                 existing_location,
-                data={**existing_location.data, CONF_CONTROLLERS: controllers},
+                data={
+                    **existing_location.data,
+                    CONF_LOCATION_NAME: self._location_name,
+                    CONF_CONTROLLERS: controllers,
+                },
+                title=self._location_name,
             )
             await self.hass.config_entries.async_reload(existing_location.entry_id)
             return self.async_abort(reason="controller_added")
@@ -170,10 +185,10 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if error:
                 errors["base"] = error
             else:
-                if user_input.get("controller_name"):
-                    self._controller[CONF_NAME] = str(user_input["controller_name"]).strip()
-                if user_input.get("location_name"):
-                    self._location_name = str(user_input["location_name"]).strip()
+                if user_input.get("controller_name", "").strip():
+                    self._controller[CONF_NAME] = user_input["controller_name"].strip()
+                if user_input.get("location_name", "").strip():
+                    self._location_name = user_input["location_name"].strip()
                 return await self._add_controller()
 
         return self.async_show_form(
@@ -195,17 +210,40 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         protocol = properties.get("protocol", "")
         if protocol.casefold() != EXPECTED_PROTOCOL.casefold():
             return self.async_abort(reason="not_supported")
-        host = str(discovery_info.ip_address)
-        port = discovery_info.port or DEFAULT_PORT
         error = await self._prepare_controller(
-            host, port,
+            str(discovery_info.ip_address),
+            discovery_info.port or DEFAULT_PORT,
             advertised_mac=properties.get("mac", ""),
             firmware=properties.get("firmware ver", ""),
             protocol_version=properties.get("protocol ver", ""),
         )
         if error:
             return self.async_abort(reason=error)
-        return await self._add_controller()
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Confirm the discovered controller and allow friendly names."""
+        if user_input is not None:
+            controller_name = str(user_input.get("controller_name") or "").strip()
+            location_name = str(user_input.get("location_name") or "").strip()
+            if controller_name:
+                self._controller[CONF_NAME] = controller_name
+            if location_name:
+                self._location_name = location_name
+            return await self._add_controller()
+        return self.async_show_form(
+            step_id="confirm",
+            data_schema=vol.Schema({
+                vol.Optional("controller_name", default=self._controller_name): str,
+                vol.Optional("location_name", default=self._location_name): str,
+            }),
+            description_placeholders={
+                "controller_name": self._controller_name,
+                "location_name": self._location_name,
+            },
+        )
 
     @staticmethod
     @callback
@@ -215,7 +253,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class WACLightingOptionsFlow(config_entries.OptionsFlow):
-    """Manage the controllers associated with a WAC location."""
+    """Manage controller display names for a WAC location."""
 
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
         self._config_entry = config_entry
@@ -229,7 +267,9 @@ class WACLightingOptionsFlow(config_entries.OptionsFlow):
             updated = []
             for index, controller in enumerate(controllers):
                 item = dict(controller)
-                item[CONF_NAME] = str(user_input.get(f"name_{index}", item[CONF_NAME])).strip()
+                item[CONF_NAME] = str(
+                    user_input.get(f"name_{index}", item[CONF_NAME])
+                ).strip()
                 updated.append(item)
             self.hass.config_entries.async_update_entry(
                 self._config_entry,
