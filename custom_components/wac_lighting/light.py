@@ -250,6 +250,7 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         return (
             super().available
             and self._address in (self.coordinator.data or {})
+            and self._fixture.get("type") in SUPPORTED_LIGHT_TYPES
             and self._state.get("online", True) is not False
         )
 
