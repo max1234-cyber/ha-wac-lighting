@@ -1,32 +1,31 @@
-"""Tests for WAC Zeroconf discovery and config flow."""
+"""Tests for WAC controller discovery and location-aware config flow."""
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
-from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
+from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.wac_lighting.const import (
-    CONF_FIRMWARE_VERSION,
+    CONF_CONTROLLERS,
+    CONF_LOCATION_ID,
     CONF_MAC,
-    CONF_PROTOCOL,
-    CONF_PROTOCOL_VERSION,
+    CONF_NAME,
     DOMAIN,
 )
 from custom_components.wac_lighting.config_flow import (
     WACLightingConfigFlow,
-    _device_name,
     _normalise_mac,
     _normalise_properties,
 )
+from custom_components.wac_lighting.coordinator import WACApi
 
 
 def test_normalise_properties_decodes_bytes_and_casefolds_keys():
     assert _normalise_properties({b"Protocol": b"com.waclighting.strut", " MAC ": "aa-bb"}) == {
-        "protocol": "com.waclighting.strut",
-        "mac": "aa-bb",
+        "protocol": "com.waclighting.strut", "mac": "aa-bb"
     }
 
 
@@ -44,25 +43,37 @@ def test_normalise_mac(value, expected):
     assert _normalise_mac(value) == expected
 
 
-@pytest.mark.parametrize(
-    ("service_name", "expected"),
-    [
-        ("Garden._easylink._tcp.local.", "Garden"),
-        ("Garden._easylink._tcp", "Garden"),
-        ("Garden.local.", "Garden"),
-        ("._easylink._tcp.local.", "WAC ColorScaping 2A4C"),
-    ],
-)
-def test_device_name(service_name, expected):
-    assert _device_name(service_name, "08:A6:F7:6C:2A:4C") == expected
+async def test_prepare_controller_uses_location_id_and_api_mac(hass):
+    flow = WACLightingConfigFlow()
+    flow.hass = hass
+    with patch.object(
+        WACApi, "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0, "locationId": "location-west",
+            "staMac": "08-a6-f7-6c-2a-4c", "deviceName": "West Controller",
+        }),
+    ):
+        assert await flow._prepare_controller("10.1.8.64", 80) is None
+
+    assert flow._location_id == "location-west"
+    assert flow._controller[CONF_MAC] == "08:A6:F7:6C:2A:4C"
+    assert flow._controller[CONF_NAME] == "West Controller"
 
 
-async def test_zeroconf_flow_shows_confirmation(hass):
+async def test_prepare_controller_requires_location_id(hass):
+    flow = WACLightingConfigFlow()
+    flow.hass = hass
+    with patch.object(
+        WACApi, "read_device_info", new=AsyncMock(return_value={"result": 0, "staMac": "08:A6:F7:6C:2A:4C"})
+    ):
+        assert await flow._prepare_controller("host", 80) == "missing_location_id"
+
+
+async def test_zeroconf_flow_queries_controller_and_shows_confirmation(hass):
     flow = WACLightingConfigFlow()
     flow.hass = hass
     discovery = type(
-        "Discovery",
-        (),
+        "Discovery", (),
         {
             "properties": {
                 b"Protocol": b"com.waclighting.strut",
@@ -72,168 +83,93 @@ async def test_zeroconf_flow_shows_confirmation(hass):
             },
             "ip_address": "10.1.8.64",
             "port": 80,
-            "name": "Garden._easylink._tcp.local.",
         },
     )()
-    with patch.object(flow, "async_set_unique_id") as set_unique_id, patch.object(
-        flow, "_abort_if_unique_id_configured"
+    with patch.object(
+        WACApi, "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0, "locationId": "loc-1",
+            "deviceName": "West Controller", "staMac": "08:A6:F7:6C:2A:4C",
+        }),
     ):
         result = await flow.async_step_zeroconf(discovery)
-    set_unique_id.assert_awaited_once_with("08:A6:F7:6C:2A:4C")
+
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "confirm"
-    assert flow._discovered == {
-        CONF_HOST: "10.1.8.64",
-        CONF_PORT: 80,
-        CONF_NAME: "Garden",
-        CONF_MAC: "08:A6:F7:6C:2A:4C",
-        CONF_PROTOCOL: "com.waclighting.strut",
-        CONF_PROTOCOL_VERSION: "2.00",
-        CONF_FIRMWARE_VERSION: "01.04.0196",
-    }
+    assert flow._controller[CONF_NAME] == "West Controller"
 
 
 async def test_zeroconf_rejects_wrong_protocol(hass):
     flow = WACLightingConfigFlow()
     flow.hass = hass
-    result = await flow.async_step_zeroconf(
-        type("Discovery", (), {"properties": {"protocol": "other"}, "ip_address": "1.2.3.4", "port": 80, "name": "x"})()
-    )
+    discovery = type(
+        "Discovery", (),
+        {"properties": {"protocol": "other"}, "ip_address": "1.2.3.4", "port": 80},
+    )()
+    result = await flow.async_step_zeroconf(discovery)
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "not_supported"
 
 
-async def test_zeroconf_rejects_invalid_mac(hass):
+async def test_confirm_creates_one_location_entry(hass):
     flow = WACLightingConfigFlow()
     flow.hass = hass
-    result = await flow.async_step_zeroconf(
-        type("Discovery", (), {"properties": {"protocol": "com.waclighting.strut", "mac": "bad"}, "ip_address": "1.2.3.4", "port": 80, "name": "x"})()
-    )
-    assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "invalid_mac"
-
-
-async def test_zeroconf_allows_missing_mac(hass):
-    flow = WACLightingConfigFlow()
-    flow.hass = hass
-    discovery = type(
-        "Discovery",
-        (),
-        {
-            "properties": {"protocol": "com.waclighting.strut"},
-            "ip_address": "192.0.2.25",
-            "port": 8080,
-            "name": "WAC_Transformer._easylink._tcp.local.",
-        },
-    )()
-    with patch.object(flow, "async_set_unique_id") as set_unique_id, patch.object(
-        flow, "_abort_if_unique_id_configured"
-    ):
-        result = await flow.async_step_zeroconf(discovery)
-
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "confirm"
-    assert flow._discovered[CONF_HOST] == "192.0.2.25"
-    assert flow._discovered[CONF_PORT] == 8080
-    assert CONF_MAC not in flow._discovered
-    set_unique_id.assert_awaited_once_with(
-        "zeroconf-wac_transformer._easylink._tcp.local."
-    )
-
-
-async def test_confirm_creates_config_entry(hass):
-    flow = WACLightingConfigFlow()
-    flow.hass = hass
-    flow._discovered = {CONF_NAME: "Garden", CONF_HOST: "10.1.8.64", CONF_PORT: 80, CONF_MAC: "08:A6:F7:6C:2A:4C"}
+    flow._location_id = "loc-1"
+    flow._location_name = "Main Residence"
+    flow._controller = {
+        "host": "10.1.8.64", "port": 80,
+        CONF_MAC: "08:A6:F7:6C:2A:4C", CONF_NAME: "West Controller",
+    }
     result = await flow.async_step_confirm({})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Garden"
-    assert result["data"] == flow._discovered
+    assert result["title"] == "Main Residence"
+    assert result["data"][CONF_LOCATION_ID] == "loc-1"
+    assert len(result["data"][CONF_CONTROLLERS]) == 1
 
 
-async def test_manual_flow_validates_connection_and_creates_entry(hass):
-    from unittest.mock import AsyncMock
-
-    from homeassistant.const import CONF_HOST, CONF_PORT
-
-    from custom_components.wac_lighting.coordinator import WACApi
-
-    flow = WACLightingConfigFlow()
-    flow.hass = hass
-    with patch.object(
-        WACApi, "post", new=AsyncMock(return_value={"result": 0, "addr": [1, 2]})
-    ), patch.object(flow, "async_set_unique_id") as set_unique_id, patch.object(
-        flow, "_abort_if_unique_id_configured"
-    ):
-        result = await flow.async_step_user(
-            {
-                CONF_HOST: "10.1.8.64",
-                CONF_PORT: 80,
-                CONF_MAC: "08-a6-f7-6c-2a-4c",
-            }
-        )
-
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"][CONF_HOST] == "10.1.8.64"
-    assert result["data"][CONF_PORT] == 80
-    assert result["data"][CONF_MAC] == "08:A6:F7:6C:2A:4C"
-    set_unique_id.assert_awaited_once_with("08:A6:F7:6C:2A:4C")
-
-
-async def test_manual_flow_allows_missing_mac(hass):
-    from unittest.mock import AsyncMock
-
-    from homeassistant.const import CONF_HOST, CONF_PORT
-
-    from custom_components.wac_lighting.coordinator import WACApi
-
-    flow = WACLightingConfigFlow()
-    flow.hass = hass
-    with patch.object(
-        WACApi, "post", new=AsyncMock(return_value={"result": 0, "addr": [1]})
-    ), patch.object(flow, "async_set_unique_id") as set_unique_id, patch.object(
-        flow, "_abort_if_unique_id_configured"
-    ):
-        result = await flow.async_step_user(
-            {CONF_HOST: "wac-transformer.local", CONF_PORT: 8080}
-        )
-
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert CONF_MAC not in result["data"]
-    set_unique_id.assert_awaited_once_with("manual-wac-transformer.local-8080")
-
-
-async def test_manual_flow_rejects_invalid_mac(hass):
-    from homeassistant.const import CONF_HOST, CONF_PORT
-
-    flow = WACLightingConfigFlow()
-    flow.hass = hass
-    result = await flow.async_step_user(
-        {CONF_HOST: "10.1.8.64", CONF_PORT: 80, CONF_MAC: "not-a-mac"}
+async def test_add_second_controller_to_existing_location(hass):
+    existing = MockConfigEntry(
+        domain=DOMAIN,
+        title="Main Residence",
+        data={
+            CONF_LOCATION_ID: "loc-1",
+            CONF_CONTROLLERS: [{
+                "host": "10.1.8.63", "port": 80,
+                CONF_MAC: "08:A6:F7:6C:2A:80", CONF_NAME: "West",
+            }],
+        },
+        version=2,
     )
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"][CONF_MAC] == "invalid_mac"
+    existing.add_to_hass(hass)
+    flow = WACLightingConfigFlow()
+    flow.hass = hass
+    flow._location_id = "loc-1"
+    flow._location_name = "Main Residence"
+    flow._controller = {
+        "host": "10.1.8.64", "port": 80,
+        CONF_MAC: "08:A6:F7:6C:2A:4C", CONF_NAME: "East",
+    }
+    with patch.object(hass.config_entries, "async_reload", new=AsyncMock(return_value=True)):
+        result = await flow._add_controller()
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "controller_added"
+    assert len(existing.data[CONF_CONTROLLERS]) == 2
 
 
-async def test_manual_flow_reports_connection_failure(hass):
-    from unittest.mock import AsyncMock
-
-    from homeassistant.const import CONF_HOST, CONF_PORT
-    from homeassistant.exceptions import HomeAssistantError
-
-    from custom_components.wac_lighting.coordinator import WACApi
-
+async def test_manual_flow_queries_and_adds_controller(hass):
     flow = WACLightingConfigFlow()
     flow.hass = hass
     with patch.object(
-        WACApi, "post", new=AsyncMock(side_effect=HomeAssistantError("offline"))
+        WACApi, "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0, "locationId": "loc-2",
+            "staMac": "08:A6:F7:6C:2A:4C", "deviceName": "West Controller",
+        }),
     ):
-        result = await flow.async_step_user(
-            {
-                CONF_HOST: "10.1.8.64",
-                CONF_PORT: 80,
-                CONF_MAC: "08:A6:F7:6C:2A:4C",
-            }
-        )
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"]["base"] == "cannot_connect"
+        result = await flow.async_step_user({
+            CONF_HOST: "10.1.8.64", CONF_PORT: 80,
+            "location_name": "West Residence",
+        })
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "West Residence"
+    assert result["data"][CONF_LOCATION_ID] == "loc-2"
