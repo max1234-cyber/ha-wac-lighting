@@ -423,3 +423,60 @@ async def test_installation_group_turns_off_all_members_and_continues_after_fail
 
     east.coordinator.async_control_fixture.assert_awaited_once_with(1, {"status": False})
     west.coordinator.async_control_fixture.assert_awaited_once_with(2, {"status": False})
+
+
+
+def test_fixture_capabilities_update_without_recreating_entity(entry, coordinator):
+    entity = WACFixtureLight(
+        coordinator, entry, 1, {"addr": 1, "type": 0, "name": "Path lights"}
+    )
+    original_unique_id = entity.unique_id
+
+    entity._update_capabilities(
+        {
+            "addr": 1,
+            "type": 1,
+            "detail": {"minColorTemp": 2400, "maxColorTemp": 6100},
+        }
+    )
+
+    assert entity.unique_id == original_unique_id
+    assert entity.name == "Path lights"
+    assert set(entity.supported_color_modes) == {ColorMode.COLOR_TEMP}
+    assert entity.min_color_temp_kelvin == 2400
+    assert entity.max_color_temp_kelvin == 6100
+
+
+def test_installation_group_adds_members_and_recomputes_capabilities():
+    from custom_components.wac_lighting.light import WACInstallationGroupLight
+
+    east = _installation_controller(
+        "east", {1: {"addr": 1, "type": 0, "state": {"status": True}}}
+    )
+    west = _installation_controller(
+        "west",
+        {
+            2: {
+                "addr": 2,
+                "type": 2,
+                "detail": {"minColorTemp": 2800, "maxColorTemp": 6200},
+                "state": {"status": True},
+            }
+        },
+    )
+    entity = WACInstallationGroupLight(
+        "yard", "Yard", [{"controller": east, "address": 1}]
+    )
+    original_unique_id = entity.unique_id
+
+    entity.add_members([{"controller": west, "address": 2}])
+    entity.add_members([{"controller": west, "address": 2}])
+
+    assert entity.unique_id == original_unique_id
+    assert len(entity._members) == 2
+    assert len(entity._fixtures) == 2
+    assert set(entity.supported_color_modes) == {
+        ColorMode.COLOR_TEMP, ColorMode.RGB
+    }
+    assert entity.min_color_temp_kelvin == 2800
+    assert entity.max_color_temp_kelvin == 6200
