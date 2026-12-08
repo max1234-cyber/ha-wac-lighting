@@ -29,7 +29,7 @@
           "controller_name": "Controller display name",
           "location_name": "New location name"
         },
-        "title": "Confirm WAC controller"
+        "title": "Discovered {discovery_name}"
       }
     }
   },
