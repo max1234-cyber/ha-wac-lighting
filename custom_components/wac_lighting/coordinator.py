@@ -185,6 +185,9 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
         """Refresh fixture and group topology; called only at setup/reload."""
         new_fixtures: dict[FixtureKey, dict[str, Any]] = {}
         merged_groups: dict[int, dict[str, Any]] = {}
+        previous_data = dict(self.data or {})
+        previous_groups = self.groups
+        failed_controllers: set[str] = set()
 
         async def load_controller(mac: str) -> None:
             api = self.apis[mac]
@@ -212,6 +215,9 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                             "Could not read WAC fixture %s on controller %s: %s",
                             address, mac, err,
                         )
+                        previous = previous_data.get((mac, address))
+                        if previous is not None:
+                            new_fixtures[(mac, address)] = previous
                         continue
                     try:
                         fixture_address = int(fixture["addr"])
@@ -249,12 +255,39 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                     merged["controllers"].add(mac)
                 self.controller_errors[mac] = None
             except HomeAssistantError as err:
+                failed_controllers.add(mac)
                 self.controller_errors[mac] = str(err)
                 _LOGGER.warning(
                     "Could not load WAC controller %s inventory: %s", mac, err
                 )
+                for key, fixture in previous_data.items():
+                    if key[0] == mac:
+                        new_fixtures[key] = fixture
 
         await asyncio.gather(*(load_controller(mac) for mac in self.controllers))
+
+        # Preserve last-known group membership for controllers whose inventory
+        # could not be read. Successful controllers still contribute their
+        # freshly queried memberships to the same location-wide groups.
+        for address, previous in previous_groups.items():
+            failed_members = [
+                key for key in previous.get("members", [])
+                if key[0] in failed_controllers
+            ]
+            if not failed_members:
+                continue
+            merged = merged_groups.setdefault(
+                address,
+                {
+                    "addr": address,
+                    "name": previous.get("name") or f"Lighting group {address}",
+                    "members": [],
+                    "controllers": set(),
+                },
+            )
+            merged["members"].extend(failed_members)
+            merged["controllers"].update(key[0] for key in failed_members)
+
         for group in merged_groups.values():
             group["members"] = list(dict.fromkeys(group["members"]))
         self.groups = merged_groups
