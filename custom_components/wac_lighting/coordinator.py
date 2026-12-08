@@ -182,7 +182,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
         )
 
     async def async_refresh_inventory(self) -> None:
-        """Refresh fixture and group topology; called only at setup/reload."""
+        """Refresh the complete fixture and group inventory and their states."""
         new_fixtures: dict[FixtureKey, dict[str, Any]] = {}
         merged_groups: dict[int, dict[str, Any]] = {}
         previous_data = dict(self.data or {})
@@ -208,6 +208,8 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                     api.list_fixture_addresses(), api.list_groups()
                 )
                 for address in addresses:
+                    key = (mac, address)
+                    version = self._fixture_versions.get(key, 0)
                     try:
                         fixture = await api.read_fixture(address)
                     except HomeAssistantError as err:
@@ -223,8 +225,13 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                         fixture_address = int(fixture["addr"])
                     except (KeyError, TypeError, ValueError):
                         continue
+                    fixture_key = (mac, fixture_address)
+                    # A user control issued during this inventory scan wins
+                    # over the older state response returned by the scan.
+                    if self._fixture_versions.get(fixture_key, 0) != version:
+                        fixture = previous_data.get(fixture_key, fixture)
                     fixture["controller_mac"] = mac
-                    new_fixtures[(mac, fixture_address)] = fixture
+                    new_fixtures[fixture_key] = fixture
 
                 for group in groups:
                     try:
