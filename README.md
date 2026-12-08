@@ -82,7 +82,7 @@ The API client logs complete request payloads and responses at DEBUG level. It a
 
 For development/testing, install the `feature/parent-installation-architecture` branch by copying `custom_components/wac_lighting` into Home Assistant's `/config/custom_components/` directory, then restart Home Assistant. Do not combine it with an older copy of the integration.
 
-After restart, add the WAC installation through Settings → Devices & services. Confirm that the parent integration has one controller subentry per physical transformer. Existing 0.4.x controller entries should be removed before installing this refactor; this version intentionally uses a new parent/subentry layout.
+After restart, add the WAC installation through Settings → Devices & services. Confirm that the parent integration has one controller subentry per physical transformer. This unreleased development version uses only the parent/subentry layout; no legacy single-controller configuration or migration path is retained. Remove any previous development config entry before adding this version.
 
 For normal HACS installation, use the repository's released/default version once this architecture has been merged and tagged.
 
