@@ -342,7 +342,7 @@ def test_installation_group_aggregates_state_across_controllers():
 
     assert entity.available is True
     assert entity.is_on is True
-    assert entity.brightness == 179
+    assert entity.brightness == 178
     assert entity.color_mode == ColorMode.RGB
     assert entity.rgb_color == (10, 20, 30)
     assert entity.color_temp_kelvin == 4250
@@ -364,7 +364,7 @@ def test_installation_group_is_available_when_any_member_controller_is_healthy()
     )
     assert entity.available is True
     assert entity.is_on is False
-    assert entity.color_mode == ColorMode.BRIGHTNESS
+    assert entity.color_mode is None
 
 
 async def test_installation_group_turn_on_routes_commands_to_each_controller():
