@@ -1,33 +1,44 @@
-"""Home Assistant config-entry setup and unload tests."""
+"""Installation setup and independent-controller tests."""
 from __future__ import annotations
 
-from unittest.mock import patch
-
-from aiohttp import ClientError
-from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.wac_lighting.const import CONF_FIRMWARE_VERSION, CONF_MAC, DOMAIN
+from custom_components.wac_lighting.const import DOMAIN
 
 
-async def test_setup_entry_creates_device_and_light(hass: HomeAssistant, aioclient_mock):
-    entry = MockConfigEntry(
+MAC = "08:A6:F7:6C:2A:4C"
+
+
+def _entry() -> MockConfigEntry:
+    """Return an installation with one controller subentry."""
+    return MockConfigEntry(
         domain=DOMAIN,
-        title="WAC Garden",
-        data={
-            CONF_HOST: "10.1.8.64",
-            CONF_PORT: 80,
-            CONF_MAC: "08:A6:F7:6C:2A:4C",
-            CONF_FIRMWARE_VERSION: "01.04.0196",
-        },
+        title="WAC Lighting",
+        unique_id="wac-colorscaping-installation",
+        data={},
+        subentries_data=[
+            {
+                "subentry_type": "controller",
+                "title": "Garden East",
+                "unique_id": MAC,
+                "data": {
+                    "host": "10.1.8.64",
+                    "port": 80,
+                    "mac": MAC,
+                    "firmware_version": "01.04.0196",
+                    "name": "Garden East",
+                    "protocol": "com.waclighting.strut",
+                    "protocol_version": "2.00",
+                },
+            }
+        ],
     )
-    entry.add_to_hass(hass)
-    aioclient_mock.post(
-        "http://10.1.8.64:80/device",
-        json={"result": 0, "deviceName": "WAC Garden"},
-    )
+
+
+def _mock_controller_api(aioclient_mock) -> None:
+    """Provide a minimal healthy fixture/group/controller response set."""
     aioclient_mock.post(
         "http://10.1.8.64:80/fixture",
         json={"result": 0, "addr": [1]},
@@ -42,42 +53,77 @@ async def test_setup_entry_creates_device_and_light(hass: HomeAssistant, aioclie
                     "name": "Path lights",
                     "type": 0,
                     "state": {"status": True, "level": 5000, "online": True},
+                    "detail": {"model": "WAC-Path-1", "fwVer": "1.2"},
                 }
             ],
         },
     )
-    aioclient_mock.post("http://10.1.8.64:80/group", json={"result": 0, "addr": [255, 10]})
+    aioclient_mock.post(
+        "http://10.1.8.64:80/group",
+        json={"result": 0, "addr": [255, 10]},
+    )
     aioclient_mock.post(
         "http://10.1.8.64:80/group",
         json={"result": 0, "group": [{"addr": 10, "name": "Front yard", "fixture": [1]}]},
     )
+    aioclient_mock.post(
+        "http://10.1.8.64:80/device",
+        json={
+            "result": 0,
+            "deviceName": "Controller internal name",
+            "staMac": MAC,
+            "systemType": "ColorScaping",
+            "scmVer": "3.0",
+            "fwVer": "01.04.0196",
+            "uptimeSeconds": 1234,
+        },
+    )
+
+
+async def test_setup_entry_creates_controller_fixture_and_group_entities(
+    hass: HomeAssistant, aioclient_mock
+):
+    entry = _entry()
+    entry.add_to_hass(hass)
+    _mock_controller_api(aioclient_mock)
+
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert "light.path_lights" in hass.states.async_entity_ids()
+
     assert hass.states.get("light.path_lights").state == "on"
     assert "light.front_yard" in hass.states.async_entity_ids()
-    assert hass.states.get("light.front_yard").attributes["icon"] == "mdi:lightbulb-group"
-    device = next(iter(dr.async_get(hass).devices.values()))
-    assert device.manufacturer == "WAC Lighting"
-    assert device.model == "ColorScaping Transformer"
+    assert "sensor.garden_east_connection" in hass.states.async_entity_ids()
+    assert hass.states.get("sensor.garden_east_connection").state == "Connected"
+
+    registry = dr.async_get(hass)
+    controller = registry.async_get_device_by_identifier((DOMAIN, MAC), entry.entry_id)
+    assert controller is not None
+    assert controller.name == "Garden East"  # mDNS subentry title wins over API name
+    assert controller.manufacturer == "WAC Lighting"
+    assert controller.model == "ColorScaping Transformer"
+
+    fixture = registry.async_get_child_device_by_identifier(
+        (DOMAIN, f"{MAC}_fixture_1"), entry.entry_id
+    )
+    assert fixture is not None
+    assert fixture.name == "Path lights"
+    assert fixture.parent_device_id == controller.id
+
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.entry_id not in hass.data[DOMAIN]
 
 
-async def test_setup_entry_keeps_offline_controller_isolated(hass, aioclient_mock):
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        title="Offline controller",
-        data={CONF_HOST: "10.1.8.64", CONF_PORT: 80, CONF_MAC: "08:A6:F7:6C:2A:4C"},
-    )
+async def test_offline_controller_does_not_prevent_installation_setup(
+    hass: HomeAssistant, aioclient_mock
+):
+    entry = _entry()
     entry.add_to_hass(hass)
-    aioclient_mock.post("http://10.1.8.64:80/fixture", exc=ClientError("offline"))
-    aioclient_mock.post("http://10.1.8.64:80/device", exc=ClientError("offline"))
+    aioclient_mock.post("http://10.1.8.64:80/fixture", exc=OSError("offline"))
+    aioclient_mock.post("http://10.1.8.64:80/group", exc=OSError("offline"))
+    aioclient_mock.post("http://10.1.8.64:80/device", exc=OSError("offline"))
 
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    runtime = hass.data[DOMAIN][entry.entry_id]
-    assert len(runtime.controllers) == 1
-    assert not runtime.controllers[0].coordinator.last_update_success
+    assert hass.states.get("sensor.garden_east_connection").state == "Unavailable"
+    assert hass.states.get("sensor.garden_east_connection").state != "unknown"
     assert await hass.config_entries.async_unload(entry.entry_id)
-    assert entry.entry_id not in hass.data[DOMAIN]
