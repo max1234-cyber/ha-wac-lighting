@@ -1,5 +1,5 @@
 """Diagnostic entities for WAC controllers."""
-from __future__ import annotations
+from __future__ import annotations  # noqa: I001
 
 import re
 from typing import Any
