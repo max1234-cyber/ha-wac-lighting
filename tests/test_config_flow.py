@@ -95,7 +95,7 @@ async def test_first_zeroconf_discovery_creates_installation_with_mdns_name(hass
     assert result["title"] == "WAC Lighting"
     assert result["data"] == {}
     assert result["subentries"][0]["subentry_type"] == "controller"
-    assert result["subentries"][0]["title"] == "Garden East"
+    assert result["subentries"][0]["title"] == "Controller 2A4C"
     assert result["subentries"][0]["data"][CONF_HOST] == "10.1.8.64"
     assert result["subentries"][0]["data"][CONF_MAC] == "08:A6:F7:6C:2A:4C"
     set_unique_id.assert_awaited_once_with(INSTALLATION_UNIQUE_ID)
