@@ -6,6 +6,7 @@
       "name": "Pathway dimmer",
       "type": 0,
       "state": {
+        "online": true,
         "status": true,
         "level": 6400
       }
@@ -15,6 +16,7 @@
       "name": "Accent RGBW",
       "type": 2,
       "state": {
+        "online": true,
         "status": true,
         "level": 5200,
         "colormode": "RGB",
@@ -28,6 +30,7 @@
       "name": "Warm white",
       "type": 1,
       "state": {
+        "online": false,
         "status": false,
         "level": 0,
         "colormode": "CCT",
