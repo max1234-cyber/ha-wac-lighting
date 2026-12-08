@@ -10,9 +10,9 @@ from homeassistant.components.light import (
     ATTR_RGB_COLOR,
     ColorMode,
 )
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.wac_lighting.const import CONF_MAC, DOMAIN
+from custom_components.wac_lighting.const import DOMAIN
+from custom_components.wac_lighting.runtime import WACControllerRuntime
 from custom_components.wac_lighting.light import (
     DEFAULT_MAX_KELVIN,
     DEFAULT_MIN_KELVIN,
@@ -24,11 +24,14 @@ from custom_components.wac_lighting.light import (
 
 
 @pytest.fixture
-def entry():
-    return MockConfigEntry(
-        domain=DOMAIN,
-        title="WAC Transformer",
-        data={CONF_MAC: "08:A6:F7:6C:2A:4C"},
+def entry(coordinator):
+    return WACControllerRuntime(
+        subentry_id="controller-subentry",
+        title="Garden East",
+        data={},
+        identifier="08:A6:F7:6C:2A:4C",
+        coordinator=coordinator,
+        device_id="controller-device",
     )
 
 
@@ -49,7 +52,7 @@ def test_supported_fixture_types_have_expected_color_modes(entry, coordinator, f
         coordinator, entry, 1, {"addr": 1, "type": fixture_type, "name": "Garden"}
     )
     assert entity.name == "Garden"
-    assert entity.unique_id == "08:A6:F7:6C:2A:4C_1"
+    assert entity.unique_id == "08:A6:F7:6C:2A:4C_fixture_1"
     if fixture_type == 2:
         assert set(entity.supported_color_modes) == {ColorMode.COLOR_TEMP, ColorMode.RGB}
     elif fixture_type in (1, 14, 15):
