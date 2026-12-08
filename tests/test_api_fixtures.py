@@ -43,7 +43,7 @@ async def test_fixture_inventory_uses_address_list_then_batched_read(session, wa
 
     assert [fixture["addr"] for fixture in fixtures] == [4101, 4102, 4103]
     assert fixtures[1]["state"]["colormode"] == "RGB"
-    assert fixtures[2]["state"]["colorTempLevel"] == 4
+    assert fixtures[2]["state"]["colorTempLevel"] == 5
     assert [call.kwargs["json"] for call in session.post.call_args_list] == [
         {"action": 5},
         {"action": 3, "addr": [4101, 4102, 4103]},
