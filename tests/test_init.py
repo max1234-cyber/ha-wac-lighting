@@ -13,6 +13,7 @@ from custom_components.wac_lighting.const import (
     CONF_FIRMWARE_VERSION,
     CONF_HOST,
     CONF_LOCATION_ID,
+    CONF_LOCATION_NAME,
     CONF_MAC,
     CONF_NAME,
     CONF_PORT,
@@ -28,6 +29,7 @@ def _entry() -> MockConfigEntry:
         title="WAC Garden",
         data={
             CONF_LOCATION_ID: "location-1",
+            CONF_LOCATION_NAME: "WAC Garden",
             CONF_CONTROLLERS: [{
                 CONF_HOST: "10.1.8.64",
                 CONF_PORT: 80,
