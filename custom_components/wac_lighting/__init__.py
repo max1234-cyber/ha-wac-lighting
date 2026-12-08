@@ -75,3 +75,46 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if unload_ok:
         hass.data[DOMAIN].pop(entry.entry_id, None)
     return unload_ok
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    device_entry: dr.DeviceEntry,
+) -> bool:
+    """Remove a controller child device and its configuration.
+
+    The location device itself is not removable through this callback. Removing
+    the final controller removes the whole config entry and therefore the
+    now-empty location.
+    """
+    controller_mac = next(
+        (
+            identifier.removeprefix("controller_")
+            for domain, identifier in device_entry.identifiers
+            if domain == DOMAIN and identifier.startswith("controller_")
+        ),
+        None,
+    )
+    if controller_mac is None:
+        return False
+
+    controllers = entry.data.get(CONF_CONTROLLERS, [])
+    remaining = [
+        controller for controller in controllers
+        if controller.get(CONF_MAC) != controller_mac
+    ]
+    if len(remaining) == len(controllers):
+        # Do not remove devices that are not part of this location entry.
+        return False
+
+    if not remaining:
+        await hass.config_entries.async_remove(entry.entry_id)
+        return True
+
+    hass.config_entries.async_update_entry(
+        entry,
+        data={**entry.data, CONF_CONTROLLERS: remaining},
+    )
+    await hass.config_entries.async_reload(entry.entry_id)
+    return True
