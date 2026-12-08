@@ -72,10 +72,10 @@ async def async_setup_entry(
         new_entities = []
         for key, members in merged_members.items():
             controller_ids = {item["controller"].identifier for item in members.values()}
-            if len(controller_ids) < 2:
-                continue
             if key in merged_group_entities:
-                merged_group_entities[key].add_members(list(members.values()))
+                merged_group_entities[key].set_members(list(members.values()))
+                continue
+            if len(controller_ids) < 2:
                 continue
             entity = WACInstallationGroupLight(
                 key=key,
@@ -374,21 +374,20 @@ class WACInstallationGroupLight(LightEntity):
         self._attr_unique_id = f"installation_group_{digest}"
         self._member_keys: set[tuple[str, int]] = set()
         self._listening_controller_ids: set[str] = set()
-        self.add_members(members)
+        self.set_members(members)
 
     async def async_added_to_hass(self) -> None:
         """Listen to each member controller's independent coordinator."""
         await super().async_added_to_hass()
         self._attach_member_listeners()
 
-    def add_members(self, members: list[dict[str, Any]]) -> None:
-        """Merge newly discovered members into this persistent group entity."""
-        for item in members:
-            key = (item["controller"].identifier, int(item["address"]))
-            if key in self._member_keys:
-                continue
-            self._member_keys.add(key)
-            self._members.append(item)
+    def set_members(self, members: list[dict[str, Any]]) -> None:
+        """Replace membership while preserving this group's HA entity identity."""
+        self._members = list(members)
+        self._member_keys = {
+            (item["controller"].identifier, int(item["address"]))
+            for item in self._members
+        }
         self._update_capabilities()
         if getattr(self, "hass", None) is not None:
             self._attach_member_listeners()
