@@ -191,8 +191,25 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
 
     def update_fixture(self, fixture: dict[str, Any]) -> None:
         """Refresh fixture metadata from a complete inventory response."""
+        previous = (
+            self._fixture_name,
+            self._fixture_type,
+            self._fixture_detail,
+            self._attr_supported_color_modes,
+            self._attr_min_color_temp_kelvin,
+            self._attr_max_color_temp_kelvin,
+        )
         self._set_fixture_metadata(fixture)
-        self.async_write_ha_state()
+        current = (
+            self._fixture_name,
+            self._fixture_type,
+            self._fixture_detail,
+            self._attr_supported_color_modes,
+            self._attr_min_color_temp_kelvin,
+            self._attr_max_color_temp_kelvin,
+        )
+        if current != previous:
+            self.async_write_ha_state()
 
     @staticmethod
     def _valid_kelvin(value: Any) -> int | None:
@@ -364,10 +381,25 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         self, group: dict[str, Any], members: list[FixtureKey]
     ) -> None:
         """Refresh this entity from the latest location-wide group inventory."""
+        previous = (
+            self._group_name,
+            self._members,
+            self._attr_supported_color_modes,
+            self._attr_min_color_temp_kelvin,
+            self._attr_max_color_temp_kelvin,
+        )
         self._group_name = str(group.get("name") or f"Lighting group {self._address}")
         self._members = members
         self._set_group_capabilities()
-        self.async_write_ha_state()
+        current = (
+            self._group_name,
+            self._members,
+            self._attr_supported_color_modes,
+            self._attr_min_color_temp_kelvin,
+            self._attr_max_color_temp_kelvin,
+        )
+        if current != previous:
+            self.async_write_ha_state()
 
     @staticmethod
     def _fixture_kelvin_range(fixture: dict[str, Any]) -> tuple[int, int]:
