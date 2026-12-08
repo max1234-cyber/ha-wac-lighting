@@ -8,7 +8,7 @@ from homeassistant.components.light import ATTR_BRIGHTNESS, ATTR_COLOR_TEMP_KELV
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.device_registry import ChildDeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN
@@ -49,15 +49,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
                 known_addresses.add(address)
                 fixture_name = str(fixture.get("name") or f"Fixture {address}")
                 fixture_identifier = f"{controller.identifier}_fixture_{address}"
-                child_kwargs = {
-                    "config_entry_id": entry.entry_id,
-                    "identifiers": {(DOMAIN, fixture_identifier)},
-                    "name": fixture_name,
-                    "parent_device_id": controller.device_id,
-                }
-                if controller.subentry_id is not None:
-                    child_kwargs["config_subentry_id"] = controller.subentry_id
-                device_registry.async_get_or_create_child(**child_kwargs)
                 if fixture.get("type") in SUPPORTED_LIGHT_TYPES:
                     new_entities.append(
                         WACFixtureLight(coordinator, controller, address, fixture, fixture_identifier)
@@ -167,7 +158,7 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
 
     @property
     def _fixture(self) -> dict[str, Any]:
-        return self.coordinator.data.get(self._address, {})
+        return (self.coordinator.data or {}).get(self._address, {})
 
     @property
     def _state(self) -> dict[str, Any]:
@@ -177,7 +168,7 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
     def available(self) -> bool:
         return (
             super().available
-            and self._address in self.coordinator.data
+            and self._address in (self.coordinator.data or {})
             and self._state.get("online", True) is not False
         )
 
