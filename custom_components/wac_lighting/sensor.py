@@ -6,7 +6,10 @@ from typing import Any
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import ChildDeviceInfo
+try:
+    from homeassistant.helpers.device_registry import ChildDeviceInfo
+except ImportError:  # Home Assistant Core versions before ChildDeviceInfo
+    ChildDeviceInfo = None  # type: ignore[assignment,misc]
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -139,11 +142,18 @@ class WACFixtureDiagnosticSensor(
         super().__init__(controller.coordinator)
         self._address = address
         self._attr_unique_id = f"{fixture_identifier}_diagnostics"
-        self._attr_device_info = ChildDeviceInfo(
-            identifiers={(DOMAIN, fixture_identifier)},
-            name=fixture_name,
-            parent_device_id=controller.device_id,
-        )
+        if ChildDeviceInfo is not None:
+            self._attr_device_info = ChildDeviceInfo(
+                identifiers={(DOMAIN, fixture_identifier)},
+                name=fixture_name,
+                parent_device_id=controller.device_id,
+            )
+        else:
+            self._attr_device_info = {
+                "identifiers": {(DOMAIN, fixture_identifier)},
+                "name": fixture_name,
+                "via_device": (DOMAIN, controller.identifier),
+            }
 
     @property
     def _fixture(self) -> dict[str, Any]:
