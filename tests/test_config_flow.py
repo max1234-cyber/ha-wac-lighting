@@ -3,15 +3,14 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from homeassistant.const import CONF_HOST, CONF_MAC, CONF_NAME, CONF_PORT
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
-import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.wac_lighting.config_flow import (
     INSTALLATION_UNIQUE_ID,
-    WACControllerSubentryFlow,
     WACLightingConfigFlow,
     _device_name,
     _normalise_mac,
