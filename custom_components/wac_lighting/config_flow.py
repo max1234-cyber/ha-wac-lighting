@@ -283,7 +283,9 @@ class WACControllerSubentryFlow(ConfigSubentryFlow):
                 name = _controller_name(device_info, fallback_name)
                 data = _controller_data(host, port, name, mac=mac)
                 return self.async_create_entry(
-                    title=_controller_subentry_title(data), data=data, unique_id=_controller_unique_id(data)
+                    title=_controller_subentry_title(data),
+                    data=data,
+                    unique_id=_controller_unique_id(data),
                 )
         return self.async_show_form(
             step_id="user",
