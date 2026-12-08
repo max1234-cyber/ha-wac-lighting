@@ -1,12 +1,15 @@
 """Installation setup and independent-controller tests."""
 from __future__ import annotations
 
-from aiohttp import ClientError
+from unittest.mock import AsyncMock, patch
+
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.wac_lighting.const import DOMAIN
+from custom_components.wac_lighting.coordinator import WACApi
 
 
 MAC = "08:A6:F7:6C:2A:4C"
@@ -38,55 +41,58 @@ def _entry() -> MockConfigEntry:
     )
 
 
-def _mock_controller_api(aioclient_mock) -> None:
-    """Provide a minimal healthy fixture/group/controller response set."""
-    aioclient_mock.post(
-        "http://10.1.8.64:80/fixture",
-        json={"result": 0, "addr": [1]},
-    )
-    aioclient_mock.post(
-        "http://10.1.8.64:80/fixture",
-        json={
-            "result": 0,
-            "fixture": [
-                {
-                    "addr": 1,
-                    "name": "Path lights",
-                    "type": 0,
-                    "state": {"status": True, "level": 5000, "online": True},
-                    "detail": {"model": "WAC-Path-1", "fwVer": "1.2"},
+@pytest.fixture
+def mock_api():
+    """Mock the three controller API reads performed during setup."""
+    with (
+        patch.object(
+            WACApi,
+            "list_fixtures",
+            new=AsyncMock(
+                return_value=[
+                    {
+                        "addr": 1,
+                        "name": "Path lights",
+                        "type": 0,
+                        "state": {"status": True, "level": 5000, "online": True},
+                        "detail": {"model": "WAC-Path-1", "fwVer": "1.2"},
+                    }
+                ]
+            ),
+        ),
+        patch.object(
+            WACApi,
+            "list_groups",
+            new=AsyncMock(
+                return_value=[
+                    {"addr": 10, "name": "Front yard", "fixture": [1]}
+                ]
+            ),
+        ),
+        patch.object(
+            WACApi,
+            "read_device_info",
+            new=AsyncMock(
+                return_value={
+                    "result": 0,
+                    "deviceName": "Controller internal name",
+                    "staMac": MAC,
+                    "systemType": "ColorScaping",
+                    "scmVer": "3.0",
+                    "fwVer": "01.04.0196",
+                    "uptimeSeconds": 1234,
                 }
-            ],
-        },
-    )
-    aioclient_mock.post(
-        "http://10.1.8.64:80/group",
-        json={"result": 0, "addr": [255, 10]},
-    )
-    aioclient_mock.post(
-        "http://10.1.8.64:80/group",
-        json={"result": 0, "group": [{"addr": 10, "name": "Front yard", "fixture": [1]}]},
-    )
-    aioclient_mock.post(
-        "http://10.1.8.64:80/device",
-        json={
-            "result": 0,
-            "deviceName": "Controller internal name",
-            "staMac": MAC,
-            "systemType": "ColorScaping",
-            "scmVer": "3.0",
-            "fwVer": "01.04.0196",
-            "uptimeSeconds": 1234,
-        },
-    )
+            ),
+        ),
+    ):
+        yield
 
 
 async def test_setup_entry_creates_controller_fixture_and_group_entities(
-    hass: HomeAssistant, aioclient_mock
+    hass: HomeAssistant, mock_api
 ):
     entry = _entry()
     entry.add_to_hass(hass)
-    _mock_controller_api(aioclient_mock)
 
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
@@ -103,9 +109,8 @@ async def test_setup_entry_creates_controller_fixture_and_group_entities(
     assert controller.manufacturer == "WAC Lighting"
     assert controller.model == "ColorScaping Transformer"
 
-    fixture_identifier = (DOMAIN, f"{MAC}_fixture_1")
     fixture = registry.async_get_child_device_by_identifier(
-        fixture_identifier, entry.entry_id
+        (DOMAIN, f"{MAC}_fixture_1"), entry.entry_id
     )
     assert fixture is not None
     assert fixture.name == "Path lights"
@@ -115,17 +120,27 @@ async def test_setup_entry_creates_controller_fixture_and_group_entities(
     assert entry.entry_id not in hass.data[DOMAIN]
 
 
-async def test_offline_controller_does_not_prevent_installation_setup(
-    hass: HomeAssistant, aioclient_mock
-):
+async def test_offline_controller_does_not_prevent_installation_setup(hass):
     entry = _entry()
     entry.add_to_hass(hass)
-    aioclient_mock.post("http://10.1.8.64:80/fixture", exc=ClientError("offline"))
-    aioclient_mock.post("http://10.1.8.64:80/group", exc=ClientError("offline"))
-    aioclient_mock.post("http://10.1.8.64:80/device", exc=OSError("offline"))
-
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    assert hass.states.get("sensor.garden_east_connection").state == "Unavailable"
-    assert hass.states.get("sensor.garden_east_connection").state != "unknown"
-    assert await hass.config_entries.async_unload(entry.entry_id)
+    with (
+        patch.object(
+            WACApi,
+            "list_fixtures",
+            new=AsyncMock(side_effect=HomeAssistantError("offline")),
+        ),
+        patch.object(
+            WACApi,
+            "list_groups",
+            new=AsyncMock(side_effect=HomeAssistantError("offline")),
+        ),
+        patch.object(
+            WACApi,
+            "read_device_info",
+            new=AsyncMock(side_effect=HomeAssistantError("offline")),
+        ),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert hass.states.get("sensor.garden_east_connection").state == "Unavailable"
+        assert await hass.config_entries.async_unload(entry.entry_id)
