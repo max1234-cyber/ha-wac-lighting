@@ -25,6 +25,10 @@ async def test_setup_entry_creates_device_and_light(hass: HomeAssistant, aioclie
     )
     entry.add_to_hass(hass)
     aioclient_mock.post(
+        "http://10.1.8.64:80/device",
+        json={"result": 0, "deviceName": "WAC Garden"},
+    )
+    aioclient_mock.post(
         "http://10.1.8.64:80/fixture",
         json={"result": 0, "addr": [1]},
     )
@@ -37,7 +41,7 @@ async def test_setup_entry_creates_device_and_light(hass: HomeAssistant, aioclie
                     "addr": 1,
                     "name": "Path lights",
                     "type": 0,
-                    "state": {"status": True, "level": 5000},
+                    "state": {"status": True, "level": 5000, "online": True},
                 }
             ],
         },
