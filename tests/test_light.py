@@ -3,15 +3,14 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 
-import pytest
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_COLOR_TEMP_KELVIN,
     ATTR_RGB_COLOR,
     ColorMode,
 )
+import pytest
 
-from custom_components.wac_lighting.runtime import WACControllerRuntime
 from custom_components.wac_lighting.light import (
     DEFAULT_MAX_KELVIN,
     DEFAULT_MIN_KELVIN,
@@ -20,6 +19,7 @@ from custom_components.wac_lighting.light import (
     WACFixtureLight,
     WACGroupLight,
 )
+from custom_components.wac_lighting.runtime import WACControllerRuntime
 
 
 @pytest.fixture
@@ -88,7 +88,10 @@ def test_invalid_kelvin_limits_fall_back(entry, coordinator):
     assert entity.max_color_temp_kelvin == DEFAULT_MAX_KELVIN
 
 
-@pytest.mark.parametrize(("level", "expected"), [(0, 0), (5000, 128), (10000, 255), (12000, 255), (-1, 0)])
+@pytest.mark.parametrize(
+    ("level", "expected"),
+    [(0, 0), (5000, 128), (10000, 255), (12000, 255), (-1, 0)],
+)
 def test_brightness_conversion(entry, coordinator, level, expected):
     coordinator.data = {1: {"state": {"level": level}}}
     entity = WACFixtureLight(coordinator, entry, 1, {"addr": 1, "type": 0})
@@ -125,7 +128,10 @@ def test_offline_and_missing_fixtures_are_unavailable(entry, coordinator):
     assert entity.available is False
 
 
-@pytest.mark.parametrize(("step", "expected"), [(1, 2000), (4, 4250), (7, 6500), (0, 2000), (8, 6500)])
+@pytest.mark.parametrize(
+    ("step", "expected"),
+    [(1, 2000), (4, 4250), (7, 6500), (0, 2000), (8, 6500)],
+)
 def test_tunable_white_step_to_kelvin(entry, coordinator, step, expected):
     coordinator.data = {1: {"state": {"colorTempLevel": step}}}
     entity = WACFixtureLight(coordinator, entry, 1, {"addr": 1, "type": 1})
@@ -165,8 +171,14 @@ def test_group_light_computes_union_of_member_capabilities(entry, coordinator):
 
 def test_group_light_aggregates_rgb_and_cct_state(entry, coordinator):
     coordinator.data = {
-        1: {"type": 2, "state": {"status": True, "colormode": "RGB", "red": 10, "green": 20, "blue": 30}},
-        2: {"type": 2, "state": {"status": True, "colormode": "RGB", "red": 30, "green": 40, "blue": 50}},
+        1: {
+            "type": 2,
+            "state": {"status": True, "colormode": "RGB", "red": 10, "green": 20, "blue": 30},
+        },
+        2: {
+            "type": 2,
+            "state": {"status": True, "colormode": "RGB", "red": 30, "green": 40, "blue": 50},
+        },
         3: {"type": 1, "state": {"status": True, "colormode": "CCT", "colorTempLevel": 4}},
     }
     entity = WACGroupLight(coordinator, entry, 9, {"name": "Mixed"}, [1, 2, 3])
@@ -391,8 +403,9 @@ async def test_installation_group_turn_on_routes_commands_to_each_controller():
 
 
 async def test_installation_group_turns_off_all_members_and_continues_after_failure():
-    from custom_components.wac_lighting.light import WACInstallationGroupLight
     from homeassistant.exceptions import HomeAssistantError
+
+    from custom_components.wac_lighting.light import WACInstallationGroupLight
 
     east = _installation_controller(
         "east", {1: {"addr": 1, "type": 0, "state": {"status": True}}}
