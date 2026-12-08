@@ -1,67 +1,82 @@
-"""WAC Lighting integration."""
+"""WAC Lighting integration setup."""
 from __future__ import annotations
 
 import logging
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
-from .const import CONF_FIRMWARE_VERSION, CONF_HOST, CONF_MAC, CONF_PORT, DOMAIN, MANUFACTURER, MODEL
+
+from .const import (
+    CONF_CONTROLLERS,
+    CONF_FIRMWARE_VERSION,
+    CONF_HOST,
+    CONF_LOCATION_ID,
+    CONF_MAC,
+    CONF_NAME,
+    CONF_PORT,
+    CONTROLLER_MODEL,
+    DOMAIN,
+    MANUFACTURER,
+    MODEL,
+)
 from .coordinator import WACDataUpdateCoordinator
+
 PLATFORMS = ["light"]
 _LOGGER = logging.getLogger(__name__)
+
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Set up the WAC Lighting integration."""
     hass.data.setdefault(DOMAIN, {})
     return True
 
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up a discovered WAC ColorScaping transformer."""
-    host, port = entry.data[CONF_HOST], entry.data[CONF_PORT]
-    mac = entry.data.get(CONF_MAC)
-    device_identifier = mac or f"manual-{host.casefold()}-{port}"
-    firmware = entry.data.get(CONF_FIRMWARE_VERSION)
-
+    """Set up one logical WAC location and all of its controllers."""
     coordinator = WACDataUpdateCoordinator(hass, entry)
-    device_name = entry.title
-    try:
-        device_info = await coordinator.api.read_device_info()
-        reported_name = device_info.get("deviceName")
-        if isinstance(reported_name, str) and reported_name.strip():
-            device_name = reported_name.strip()
-    except HomeAssistantError:  # Keep setup working if the query is unavailable.
-        _LOGGER.debug(
-            "Could not read WAC device name from %s; using config entry title",
-            host,
-            exc_info=True,
-        )
-
-    if device_name != entry.title:
-        hass.config_entries.async_update_entry(entry, title=device_name)
-
     device_registry = dr.async_get(hass)
-    device = device_registry.async_get_or_create(
+    location_id = str(entry.data[CONF_LOCATION_ID])
+    location_identifier = (DOMAIN, f"location_{location_id}")
+
+    location_device = device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
-        identifiers={(DOMAIN, device_identifier)},
+        identifiers={location_identifier},
         manufacturer=MANUFACTURER,
         model=MODEL,
-        name=device_name,
-        configuration_url=f"http://{host}:{port}",
-        serial_number=mac,
-        sw_version=firmware or None,
+        name=entry.title,
     )
-    if device.name != device_name:
-        device_registry.async_update_device(device.id, name=device_name)
 
-    await coordinator.async_config_entry_first_refresh()
+    for controller in entry.data[CONF_CONTROLLERS]:
+        mac = controller[CONF_MAC]
+        host = controller[CONF_HOST]
+        port = int(controller[CONF_PORT])
+        device_registry.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            identifiers={(DOMAIN, f"controller_{mac}")},
+            via_device=location_identifier,
+            manufacturer=MANUFACTURER,
+            model=CONTROLLER_MODEL,
+            name=controller.get(CONF_NAME) or f"WAC Controller {mac[-5:].replace(':', '')}",
+            configuration_url=f"http://{host}:{port}",
+            serial_number=mac,
+            sw_version=controller.get(CONF_FIRMWARE_VERSION) or None,
+        )
+
+    try:
+        await coordinator.async_refresh_inventory()
+    except Exception:
+        _LOGGER.exception("Failed to load WAC location %s", location_id)
+        raise
+
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
+
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload a config entry."""
+    """Unload a WAC location."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
-        hass.data[DOMAIN].pop(entry.entry_id)
+        hass.data[DOMAIN].pop(entry.entry_id, None)
     return unload_ok
