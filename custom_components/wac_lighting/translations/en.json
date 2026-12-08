@@ -24,12 +24,12 @@
         "title": "Add WAC controller"
       },
       "confirm": {
-        "description": "Controller **{controller_name}** will be added to WAC location **{location_name}**.",
+        "description": "Discovered **{discovery_name}**. Controller display name **{controller_name}** will be added to WAC location **{location_name}**.",
         "data": {
           "controller_name": "Controller display name",
           "location_name": "New location name"
         },
-        "title": "Discovered {discovery_name}"
+        "title": "Confirm WAC controller"
       }
     }
   },
