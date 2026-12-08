@@ -20,7 +20,7 @@ from homeassistant.helpers import device_registry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import DOMAIN, INSTALLATION_DEVICE_IDENTIFIER, MANUFACTURER
 from .coordinator import WACDataUpdateCoordinator
 from .runtime import WACControllerRuntime, WACInstallationRuntime
 
@@ -374,8 +374,14 @@ class WACInstallationGroupLight(LightEntity):
 
     def __init__(self, key: str, name: str, members: list[dict[str, Any]]) -> None:
         self._key = key
-        self._group_name = name
-        self._attr_name = name
+        self._group_name = f"All controllers · {name}"
+        self._attr_name = self._group_name
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, INSTALLATION_DEVICE_IDENTIFIER)},
+            "name": "WAC Lighting Installation",
+            "manufacturer": MANUFACTURER,
+            "model": "ColorScaping Installation",
+        }
         self._members: list[dict[str, Any]] = []
         digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
         self._attr_unique_id = f"installation_group_{digest}"
