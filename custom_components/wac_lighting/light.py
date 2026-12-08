@@ -110,11 +110,19 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
     _attr_has_entity_name = True
     _attr_name = None
 
-    def __init__(self, coordinator: WACDataUpdateCoordinator, controller: WACControllerRuntime, address: int, fixture: dict[str, Any], fixture_identifier: str) -> None:
+    def __init__(
+        self,
+        coordinator: WACDataUpdateCoordinator,
+        controller: WACControllerRuntime,
+        address: int,
+        fixture: dict[str, Any],
+        fixture_identifier: str | None = None,
+    ) -> None:
         super().__init__(coordinator)
         self._address = address
         self._fixture_type = int(fixture["type"])
         self._fixture_name = str(fixture.get("name") or f"Fixture {address}")
+        fixture_identifier = fixture_identifier or f"{controller.identifier}_fixture_{address}"
         self._attr_unique_id = f"{controller.identifier}_fixture_{address}"
         self._attr_device_info = ChildDeviceInfo(
             identifiers={(DOMAIN, fixture_identifier)},
