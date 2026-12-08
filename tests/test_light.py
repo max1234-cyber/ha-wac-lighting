@@ -143,7 +143,7 @@ def test_group_light_aggregates_state_and_has_group_icon(entry, coordinator):
     entity = WACGroupLight(
         coordinator, entry, 9, {"addr": 9, "name": "Front yard", "fixture": [1, 2]}, [1, 2]
     )
-    assert entity.name == "Front yard"
+    assert entity.name == "Garden East · Front yard"
     assert entity.icon == "mdi:lightbulb-group"
     assert entity.is_on is True
     assert entity.brightness == 191
