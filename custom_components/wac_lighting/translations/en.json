@@ -1,15 +1,45 @@
 {
   "config": {
     "abort": {
-      "already_configured": "This transformer is already configured.",
-      "invalid_mac": "The discovered device did not advertise a valid MAC address.",
-      "no_options": "There are no configurable options yet.",
-      "not_supported": "The discovered service is not a supported WAC Lighting device."
+      "already_configured": "This WAC location is already configured.",
+      "controller_added": "The controller was added to the existing WAC location.",
+      "controller_updated": "The existing controller connection was updated.",
+      "controller_already_configured": "This controller is already configured under another WAC location.",
+      "invalid_mac": "The controller did not provide a valid MAC address.",
+      "missing_location_id": "The controller did not return a locationId.",
+      "not_supported": "The discovered service is not a supported WAC Lighting controller."
+    },
+    "error": {
+      "cannot_connect": "Could not connect to the WAC controller. Check the address, port, network access, and local API.",
+      "invalid_mac": "The controller did not provide a valid MAC address.",
+      "missing_location_id": "The controller response did not contain a locationId."
     },
     "step": {
+      "user": {
+        "description": "Enter the controller's IP address or hostname. The integration queries /device to identify its WAC location and controller MAC address.",
+        "data": {
+          "host": "IP address or hostname",
+          "port": "Port",
+          "controller_name": "Controller display name (optional)",
+          "location_name": "Location display name (optional)"
+        },
+        "title": "Add WAC controller"
+      },
       "confirm": {
-        "description": "Add the WAC ColorScaping transformer **{name}** at **{host}**? MAC address: **{mac}**.",
-        "title": "Discovered WAC ColorScaping transformer"
+        "description": "Add controller **{controller_name}** to WAC location **{location_name}**?",
+        "data": {
+          "controller_name": "Controller display name",
+          "location_name": "Location display name"
+        },
+        "title": "Discovered WAC controller"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Controller names",
+        "description": "Set friendly names for the controllers belonging to this WAC location."
       }
     }
   }
