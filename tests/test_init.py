@@ -17,6 +17,7 @@ from custom_components.wac_lighting.const import (
     CONF_PORT,
     DOMAIN,
 )
+from custom_components.wac_lighting import async_remove_config_entry_device
 from custom_components.wac_lighting.coordinator import WACDataUpdateCoordinator
 
 
@@ -115,3 +116,77 @@ async def test_setup_entry_keeps_location_when_controller_is_unavailable(
     assert registry.async_get_device(
         identifiers={(DOMAIN, "controller_08:A6:F7:6C:2A:4C")}
     ) is not None
+
+
+
+async def test_remove_controller_keeps_location_and_reloads_remaining_controllers(hass):
+    entry = _entry()
+    second_mac = "08:A6:F7:6C:2A:4D"
+    entry.data[CONF_CONTROLLERS].append({
+        CONF_HOST: "10.1.8.65",
+        CONF_PORT: 80,
+        CONF_MAC: second_mac,
+        CONF_NAME: "Pool Controller",
+        CONF_FIRMWARE_VERSION: "01.04.0196",
+    })
+    entry.add_to_hass(hass)
+    registry = dr.async_get(hass)
+    location = registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "location_location-1")},
+        name="WAC Garden",
+    )
+    controller = registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "controller_08:A6:F7:6C:2A:4C")},
+        via_device=(DOMAIN, "location_location-1"),
+        name="Garden Controller",
+    )
+    registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, f"controller_{second_mac}")},
+        via_device=(DOMAIN, "location_location-1"),
+        name="Pool Controller",
+    )
+
+    with patch.object(hass.config_entries, "async_reload", return_value=True) as reload:
+        assert await async_remove_config_entry_device(hass, entry, controller)
+
+    assert [item[CONF_MAC] for item in entry.data[CONF_CONTROLLERS]] == [second_mac]
+    reload.assert_awaited_once_with(entry.entry_id)
+    assert registry.async_get_device(
+        identifiers={(DOMAIN, "location_location-1")}
+    ) is not None
+    assert location.id == registry.async_get_device(
+        identifiers={(DOMAIN, "location_location-1")}
+    ).id
+
+
+async def test_remove_last_controller_removes_location_config_entry(hass):
+    entry = _entry()
+    entry.add_to_hass(hass)
+    registry = dr.async_get(hass)
+    controller = registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "controller_08:A6:F7:6C:2A:4C")},
+        via_device=(DOMAIN, "location_location-1"),
+        name="Garden Controller",
+    )
+
+    with patch.object(hass.config_entries, "async_remove") as remove:
+        assert await async_remove_config_entry_device(hass, entry, controller)
+
+    remove.assert_awaited_once_with(entry.entry_id)
+
+
+async def test_location_parent_device_cannot_be_removed_as_controller(hass):
+    entry = _entry()
+    entry.add_to_hass(hass)
+    registry = dr.async_get(hass)
+    location = registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "location_location-1")},
+        name="WAC Garden",
+    )
+
+    assert not await async_remove_config_entry_device(hass, entry, location)
