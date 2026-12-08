@@ -1,5 +1,5 @@
 """Home Assistant config-entry setup and unload tests."""
-from __future__ import annotations
+from __future__ import annotations  # noqa: I001
 
 from unittest.mock import patch
 
@@ -73,7 +73,10 @@ async def test_setup_entry_creates_location_controller_and_entities(
     assert "light.wac_garden_path_lights" in hass.states.async_entity_ids()
     assert hass.states.get("light.wac_garden_path_lights").state == "on"
     assert "light.wac_garden_front_yard" in hass.states.async_entity_ids()
-    assert hass.states.get("light.wac_garden_front_yard").attributes["icon"] == "mdi:lightbulb-group"
+    assert (
+        hass.states.get("light.wac_garden_front_yard").attributes["icon"]
+        == "mdi:lightbulb-group"
+    )
 
     registry = dr.async_get(hass)
     location = registry.async_get_device(
@@ -172,7 +175,7 @@ async def test_remove_controller_keeps_location_and_reloads_remaining_controller
 
     entity_registry = er.async_get(hass)
     fixture_entity = entity_registry.async_get_or_create(
-        "light", DOMAIN, f"location-1_08:A6:F7:6C:2A:4C_1",
+        "light", DOMAIN, "location-1_08:A6:F7:6C:2A:4C_1",
         config_entry=entry, device_id=location.id,
     )
     remaining_fixture_entity = entity_registry.async_get_or_create(
