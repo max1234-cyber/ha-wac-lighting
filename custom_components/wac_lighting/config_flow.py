@@ -17,6 +17,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .const import (
+    CONF_FIRMWARE_VERSION,
     CONF_MAC,
     CONF_PROTOCOL,
     CONF_PROTOCOL_VERSION,
