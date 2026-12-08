@@ -317,3 +317,23 @@ async def test_merged_group_appears_when_second_controller_recovers(hass):
     assert "light.front_yard" in hass.states.async_entity_ids()
     assert hass.states.get("light.front_yard").state == "on"
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_empty_installation_exposes_no_controllers_configured_status(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="WAC Lighting",
+        unique_id="wac-colorscaping-installation",
+        data={},
+        subentries_data=[],
+    )
+    entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    state = hass.states.get("sensor.wac_lighting_installation_status")
+    assert state is not None
+    assert state.state == "No controllers configured"
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
