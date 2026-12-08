@@ -85,3 +85,15 @@ The supplied WAC API document is version 1.91 while an example transformer adver
 ## License
 
 MIT
+
+
+## Controller diagnostics
+
+Each controller exposes diagnostic sensors for connection status, signal strength,
+firmware version, protocol version, hardware version, and model when those values
+are reported. Firmware and protocol versions fall back to the values discovered
+during setup when they are not present in the `/device` response. The connection
+sensor also includes the complete `/device` response as attributes, and the
+integration's downloadable diagnostics include the same controller metadata.
+Unknown fields are retained rather than discarded so additional controller
+firmware metadata remains inspectable.
