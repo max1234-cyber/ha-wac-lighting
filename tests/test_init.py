@@ -26,7 +26,7 @@ async def test_setup_entry_creates_device_and_light(hass: HomeAssistant, aioclie
     entry.add_to_hass(hass)
     aioclient_mock.post(
         "http://10.1.8.64:80/fixture",
-        payload={"result": 0, "addr": [1]},
+        json={"result": 0, "addr": [1]},
     )
     aioclient_mock.post(
         "http://10.1.8.64:80/fixture",
