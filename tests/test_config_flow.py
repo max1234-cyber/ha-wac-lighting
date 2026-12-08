@@ -180,6 +180,8 @@ async def test_manual_flow_creates_parent_with_first_controller_subentry(hass):
         WACApi,
         "post",
         new=AsyncMock(return_value={"result": 0, "addr": [1, 2]}),
+    ), patch.object(
+        WACApi, "read_device_info", new=AsyncMock(return_value={"staMac": "08:A6:F7:6C:2A:50"})
     ), patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
         flow, "_abort_if_unique_id_configured"
     ):
@@ -187,7 +189,6 @@ async def test_manual_flow_creates_parent_with_first_controller_subentry(hass):
             {
                 CONF_HOST: "10.1.8.70",
                 CONF_PORT: 80,
-                CONF_MAC: "08-a6-f7-6c-2a-50",
                 CONF_NAME: "Garden West",
             }
         )
@@ -201,14 +202,11 @@ async def test_manual_flow_creates_parent_with_first_controller_subentry(hass):
     assert controller["data"][CONF_MAC] == "08:A6:F7:6C:2A:50"
 
 
-async def test_manual_flow_rejects_invalid_mac_without_connecting(hass):
+async def test_manual_flow_does_not_offer_an_editable_mac_field(hass):
     flow = WACLightingConfigFlow()
     flow.hass = hass
-    result = await flow.async_step_user(
-        {CONF_HOST: "10.1.8.64", CONF_PORT: 80, CONF_MAC: "not-a-mac"}
-    )
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"]["base"] == "invalid_mac"
+    result = await flow.async_step_user()
+    assert CONF_MAC not in result["data_schema"].schema
 
 
 def _parent_entry(hass):
@@ -244,16 +242,18 @@ async def test_controller_subentry_flow_adds_another_controller(hass):
         "post",
         new=AsyncMock(return_value={"result": 0, "addr": [1, 2]}),
     )
-    result = await _run_controller_subentry(
-        hass,
-        {
-            CONF_HOST: "10.1.8.65",
-            CONF_PORT: 80,
-            CONF_MAC: "08-a6-f7-6c-2a-4d",
-            CONF_NAME: "Garden West",
-        },
-        post_mock=post_mock,
-    )
+    with patch.object(
+        WACApi, "read_device_info", new=AsyncMock(return_value={"staMac": "08:A6:F7:6C:2A:4D"})
+    ):
+        result = await _run_controller_subentry(
+            hass,
+            {
+                CONF_HOST: "10.1.8.65",
+                CONF_PORT: 80,
+                CONF_NAME: "Garden West",
+            },
+            post_mock=post_mock,
+        )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Garden West"
@@ -261,14 +261,12 @@ async def test_controller_subentry_flow_adds_another_controller(hass):
     assert result["unique_id"] == "08:A6:F7:6C:2A:4D"
 
 
-async def test_controller_subentry_flow_rejects_invalid_mac(hass):
-    result = await _run_controller_subentry(
-        hass,
-        {CONF_HOST: "10.1.8.65", CONF_PORT: 80, CONF_MAC: "invalid"},
+async def test_controller_subentry_flow_does_not_offer_an_editable_mac_field(hass):
+    entry = _parent_entry(hass)
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "controller"), context={"source": "user"}
     )
-
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"][CONF_MAC] == "invalid_mac"
+    assert CONF_MAC not in result["data_schema"].schema
 
 
 async def test_controller_subentry_flow_reports_connection_error(hass):
