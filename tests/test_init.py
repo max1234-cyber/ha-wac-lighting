@@ -3,12 +3,12 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
-import pytest
-
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+import pytest
 
 from custom_components.wac_lighting.const import DOMAIN
 from custom_components.wac_lighting.coordinator import WACApi
@@ -206,7 +206,11 @@ async def test_same_named_groups_merge_across_two_controllers(hass):
         "state": {"status": True, "level": 5000, "online": True},
     }
     with (
-        patch.object(WACApi, "list_fixtures", new=AsyncMock(side_effect=[[east_fixture], [west_fixture]])),
+        patch.object(
+            WACApi,
+            "list_fixtures",
+            new=AsyncMock(side_effect=[[east_fixture], [west_fixture]]),
+        ),
         patch.object(
             WACApi,
             "list_groups",
