@@ -15,6 +15,7 @@ Each physical controller is added independently through the integration's **Add 
 - Fixture lights and WAC group lights belong to the location device.
 - Controller connection diagnostics belong to each controller device.
 - Controller display names can be edited through the integration options.
+- Controllers can be removed individually from their Home Assistant child-device page. Removing the final controller removes the location integration entry.
 
 ## Fixture handling
 
