@@ -33,8 +33,8 @@ def _controller_identifier(data: dict[str, Any]) -> str:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up all physical controllers in one logical installation."""
-    controller_configs: list[tuple[str | None, str, dict[str, Any]]] = [
-        (subentry.subentry_id, subentry.title, dict(subentry.data))
+    controller_configs: list[tuple[str | None, str, str, dict[str, Any]]] = [
+        (subentry.subentry_id, subentry.unique_id, subentry.title, dict(subentry.data))
         for subentry in entry.subentries.values()
         if subentry.subentry_type == "controller"
     ]
@@ -42,10 +42,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     controllers: list[WACControllerRuntime] = []
     device_registry = dr.async_get(hass)
 
-    for subentry_id, title, data in controller_configs:
+    for subentry_id, unique_id, title, data in controller_configs:
         host = str(data[CONF_HOST])
         port = int(data.get(CONF_PORT, 80))
-        identifier = _controller_identifier(data)
+        identifier = unique_id
         coordinator = WACDataUpdateCoordinator(hass, host, port)
 
         # One offline controller must not prevent other controllers from loading.
