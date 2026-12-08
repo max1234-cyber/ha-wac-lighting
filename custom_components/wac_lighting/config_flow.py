@@ -198,15 +198,15 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         data = _controller_data(host, port, name, properties, mac)
         unique_id = _controller_unique_id(data)
 
-        entries = self.hass.config_entries.async_entries(DOMAIN)
+        entries = [
+            item for item in self.hass.config_entries.async_entries(DOMAIN)
+            if item.unique_id == INSTALLATION_UNIQUE_ID
+        ]
         if entries:
             # This integration models one physical WAC installation. Subsequent
             # mDNS discoveries are new controller subentries, not new hubs.
             entry = entries[0]
             if any(item.unique_id == unique_id for item in entry.subentries.values()):
-                return self.async_abort(reason="already_configured")
-            legacy_id = _controller_unique_id(entry.data) if CONF_HOST in entry.data else None
-            if legacy_id == unique_id:
                 return self.async_abort(reason="already_configured")
             self.hass.config_entries.async_add_subentry(
                 entry,
