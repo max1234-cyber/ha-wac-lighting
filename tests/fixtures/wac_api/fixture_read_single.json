@@ -1,0 +1,14 @@
+{
+  "result": 0,
+  "addr": 1001,
+  "name": "Dimmable sample",
+  "type": 0,
+  "state": {
+    "status": true,
+    "online": true,
+    "level": 5500,
+    "colormode": "DIM"
+  },
+  "tune": {},
+  "detail": {}
+}
