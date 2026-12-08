@@ -124,6 +124,28 @@ def test_group_light_aggregates_state_and_has_group_icon(entry, coordinator):
     assert set(entity.supported_color_modes) == {ColorMode.BRIGHTNESS}
 
 
+def test_group_update_rebuilds_members_and_capabilities(entry, coordinator):
+    coordinator.data = {
+        (MAC, 1): {"type": 2, "detail": {"minColorTemp": 2700, "maxColorTemp": 6500}, "state": {}},
+        (MAC, 2): {"type": 1, "detail": {"minColorTemp": 2200, "maxColorTemp": 5000}, "state": {}},
+    }
+    entity = WACGroupLight(
+        coordinator, entry, 9, {"name": "Original"}, [(MAC, 1), (MAC, 2)]
+    )
+    coordinator.data = {
+        (MAC, 3): {"type": 0, "state": {"status": True, "level": 5000}},
+    }
+    entity.async_write_ha_state = MagicMock()
+    entity.update_group({"name": "Rebuilt"}, [(MAC, 3)])
+
+    assert entity.name == "Rebuilt"
+    assert entity._members == [(MAC, 3)]
+    assert entity.supported_color_modes == {ColorMode.BRIGHTNESS}
+    assert entity.min_color_temp_kelvin is None
+    assert entity.max_color_temp_kelvin is None
+    entity.async_write_ha_state.assert_called_once_with()
+
+
 def test_group_capabilities_are_union_of_member_types(entry, coordinator):
     coordinator.data = {
         (MAC, 1): {"type": 1, "detail": {"minColorTemp": 2200, "maxColorTemp": 5000}, "state": {}},
