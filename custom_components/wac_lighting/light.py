@@ -32,7 +32,6 @@ DEFAULT_MAX_KELVIN = 6500
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     """Create fixture, native-group, and installation-wide group lights."""
     installation: WACInstallationRuntime = hass.data[DOMAIN][entry.entry_id]
-    device_registry = dr.async_get(hass)
     merged_members: dict[str, dict[str, Any]] = {}
     merged_names: dict[str, str] = {}
 
@@ -117,7 +116,11 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         self._fixture_type = int(fixture["type"])
         self._fixture_name = str(fixture.get("name") or f"Fixture {address}")
         self._attr_unique_id = f"{controller.identifier}_fixture_{address}"
-        self._attr_device_info = {"identifiers": {(DOMAIN, fixture_identifier)}}
+        self._attr_device_info = ChildDeviceInfo(
+            identifiers={(DOMAIN, fixture_identifier)},
+            name=self._fixture_name,
+            parent_device_id=controller.device_id,
+        )
         detail = fixture.get("detail") or {}
         reported_min = self._valid_kelvin(detail.get("minColorTemp"))
         reported_max = self._valid_kelvin(detail.get("maxColorTemp"))
