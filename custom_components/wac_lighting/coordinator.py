@@ -209,7 +209,11 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 )
                 for address in addresses:
                     key = (mac, address)
-                    version = self._fixture_versions.get(key, 0)
+                    # Invalidate any older state poll for this fixture. A
+                    # control issued after this point increments the version
+                    # again and takes precedence over this inventory response.
+                    version = self._fixture_versions.get(key, 0) + 1
+                    self._fixture_versions[key] = version
                     try:
                         fixture = await api.read_fixture(address)
                     except HomeAssistantError as err:
@@ -323,7 +327,10 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                     address, mac, err,
                 )
                 continue
-            if self._fixture_versions.get(key, 0) == version:
+            if (
+                key in self._fixture_keys
+                and self._fixture_versions.get(key, 0) == version
+            ):
                 fixture["controller_mac"] = mac
                 poll_results[key] = fixture
                 poll_versions[key] = version
