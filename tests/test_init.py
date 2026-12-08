@@ -83,9 +83,11 @@ async def test_setup_entry_creates_location_controller_and_entities(
     )
     assert location is not None
     assert controller is not None
-    assert controller.via_device_id == location.id
-    assert controller.manufacturer == "WAC Lighting"
-    assert controller.model == "ColorScaping Transformer"
+    assert location.parent_device_id is None
+    assert controller.parent_device_id == location.id
+    assert getattr(controller, "via_device_id", None) is None
+    assert controller.manufacturer is None
+    assert controller.model is None
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.entry_id not in hass.data[DOMAIN]
