@@ -17,7 +17,7 @@ The integration is an early implementation and should be tested against the actu
 - The installation can also be created manually by entering the first controller's host and port. When adding or reconfiguring a controller from the UI, only its host and port are entered; its display name is fetched from the controller's API-reported `deviceName`.
 - The TXT property `Protocol=com.waclighting.strut` is used to identify supported devices. MAC address, firmware version, protocol version, service host, and service port are retained where advertised.
 
-The controller device name shown in the Home Assistant device registry follows the controller's API-reported `deviceName`. The mDNS/subentry name remains the fallback when the API does not return a usable name; the reported name is also available as a diagnostic sensor.
+The installation appears as a single **WAC Lighting** integration with a **WAC Lighting Installation** parent device. Controller connection subentries use short MAC-suffix labels, while each controller device name shown in the Home Assistant device registry follows the controller's API-reported `deviceName`. Fixture devices are children of their controller, and combined installation-level groups are attached to the installation device. The mDNS/subentry name remains the fallback when the API does not return a usable name; the reported name is also available as a diagnostic sensor.
 
 ## Devices and entities
 
