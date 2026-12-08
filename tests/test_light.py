@@ -254,3 +254,45 @@ async def test_turn_off(entry, coordinator):
     entity = WACFixtureLight(coordinator, entry, 1, {"addr": 1, "type": 0})
     await entity.async_turn_off()
     coordinator.async_control_fixture.assert_awaited_once_with(1, {"status": False})
+
+
+async def test_installation_group_serializes_commands_per_controller(entry, coordinator):
+    from custom_components.wac_lighting.light import WACInstallationGroupLight
+
+    second_coordinator = MagicMock()
+    second_coordinator.data = {
+        3: {"addr": 3, "type": 0, "state": {"status": True}}
+    }
+    second_coordinator.async_control_fixture = AsyncMock()
+    second_controller = WACControllerRuntime(
+        subentry_id="controller-west",
+        title="Garden West",
+        data={},
+        identifier="08:A6:F7:6C:2A:4D",
+        coordinator=second_coordinator,
+        device_id="controller-west-device",
+    )
+    coordinator.data = {
+        1: {"addr": 1, "type": 0, "state": {"status": True}},
+        2: {"addr": 2, "type": 0, "state": {"status": True}},
+    }
+    entity = WACInstallationGroupLight(
+        "front yard",
+        "Front yard",
+        [
+            {"controller": entry, "address": 1},
+            {"controller": entry, "address": 2},
+            {"controller": second_controller, "address": 3},
+        ],
+    )
+
+    await entity.async_turn_off()
+
+    from unittest.mock import call
+
+    coordinator.async_control_fixture.assert_has_awaits(
+        [call(1, {"status": False}), call(2, {"status": False})]
+    )
+    second_coordinator.async_control_fixture.assert_awaited_once_with(
+        3, {"status": False}
+    )
