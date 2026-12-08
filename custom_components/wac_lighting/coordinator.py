@@ -229,7 +229,9 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                     # A user control issued during this inventory scan wins
                     # over the older state response returned by the scan.
                     if self._fixture_versions.get(fixture_key, 0) != version:
-                        fixture = previous_data.get(fixture_key, fixture)
+                        fixture = (self.data or {}).get(
+                            fixture_key, previous_data.get(fixture_key, fixture)
+                        )
                     fixture["controller_mac"] = mac
                     new_fixtures[fixture_key] = fixture
 
