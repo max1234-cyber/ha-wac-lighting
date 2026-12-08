@@ -144,3 +144,77 @@ async def test_offline_controller_does_not_prevent_installation_setup(hass):
         await hass.async_block_till_done()
         assert hass.states.get("sensor.garden_east_connection").state == "Unavailable"
         assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_same_named_groups_merge_across_two_controllers(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="WAC Lighting",
+        unique_id="wac-colorscaping-installation",
+        data={},
+        subentries_data=[
+            {
+                "subentry_type": "controller",
+                "title": "Garden East",
+                "unique_id": MAC,
+                "data": {
+                    "host": "10.1.8.64",
+                    "port": 80,
+                    "mac": MAC,
+                    "name": "Garden East",
+                },
+            },
+            {
+                "subentry_type": "controller",
+                "title": "Garden West",
+                "unique_id": "08:A6:F7:6C:2A:50",
+                "data": {
+                    "host": "10.1.8.65",
+                    "port": 80,
+                    "mac": "08:A6:F7:6C:2A:50",
+                    "name": "Garden West",
+                },
+            },
+        ],
+    )
+    entry.add_to_hass(hass)
+
+    east_fixture = {
+        "addr": 1,
+        "name": "East path lights",
+        "type": 0,
+        "state": {"status": True, "level": 5000, "online": True},
+    }
+    west_fixture = {
+        "addr": 2,
+        "name": "West path lights",
+        "type": 0,
+        "state": {"status": True, "level": 5000, "online": True},
+    }
+    with (
+        patch.object(WACApi, "list_fixtures", new=AsyncMock(side_effect=[[east_fixture], [west_fixture]])),
+        patch.object(
+            WACApi,
+            "list_groups",
+            new=AsyncMock(
+                side_effect=[
+                    [{"addr": 10, "name": "Front yard", "fixture": [1]}],
+                    [{"addr": 20, "name": " front   YARD ", "fixture": [2]}],
+                ]
+            ),
+        ),
+        patch.object(
+            WACApi,
+            "read_device_info",
+            new=AsyncMock(return_value={"result": 0, "deviceName": "Internal name"}),
+        ),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    entity_ids = hass.states.async_entity_ids()
+    assert "light.front_yard" in entity_ids
+    assert "light.garden_east_front_yard" in entity_ids
+    assert "light.garden_west_front_yard" in entity_ids
+    assert hass.states.get("light.front_yard").state == "on"
+    await hass.config_entries.async_unload(entry.entry_id)
