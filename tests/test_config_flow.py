@@ -59,7 +59,7 @@ async def test_prepare_controller_uses_location_id_and_api_mac(hass):
 
     assert flow._location_id == "location-west"
     assert flow._controller[CONF_MAC] == "08:A6:F7:6C:2A:4C"
-    assert flow._controller[CONF_NAME] == "WAC_CS_6C2A4C"
+    assert flow._controller[CONF_NAME] == "West Controller"
 
 
 async def test_prepare_controller_requires_location_id(hass):
@@ -99,7 +99,7 @@ async def test_zeroconf_flow_queries_controller_and_shows_confirmation(hass):
 
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "confirm"
-    assert flow._controller[CONF_NAME] == "West Controller"
+    assert flow._controller[CONF_NAME] == "WAC_CS_6C2A4C"
 
 
 async def test_zeroconf_rejects_wrong_protocol(hass):
