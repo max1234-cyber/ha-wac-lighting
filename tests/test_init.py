@@ -1,6 +1,8 @@
 """Home Assistant config-entry setup and unload tests."""
 from __future__ import annotations
 
+from unittest.mock import patch
+
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -15,6 +17,7 @@ from custom_components.wac_lighting.const import (
     CONF_PORT,
     DOMAIN,
 )
+from custom_components.wac_lighting.coordinator import WACDataUpdateCoordinator
 
 
 def _entry() -> MockConfigEntry:
@@ -41,29 +44,28 @@ async def test_setup_entry_creates_location_controller_and_entities(
     entry = _entry()
     entry.add_to_hass(hass)
 
-    aioclient_mock.post(
-        "http://10.1.8.64:80/fixture",
-        json={"result": 0, "addr": [1]},
-    )
-    aioclient_mock.post(
-        "http://10.1.8.64:80/fixture",
-        json={"result": 0, "fixture": [{
-            "addr": 1, "name": "Path lights", "type": 0,
-            "state": {"status": True, "level": 5000, "online": True},
-        }]},
-    )
-    aioclient_mock.post(
-        "http://10.1.8.64:80/group",
-        json={"result": 0, "addr": [255, 10]},
-    )
-    aioclient_mock.post(
-        "http://10.1.8.64:80/group",
-        json={"result": 0, "group": [{
-            "addr": 10, "name": "Front yard", "fixture": [1],
-        }]},
-    )
+    async def populate_inventory(coordinator):
+        mac = "08:A6:F7:6C:2A:4C"
+        coordinator.groups = {
+            10: {
+                "addr": 10, "name": "Front yard",
+                "members": [(mac, 1)], "controllers": {mac},
+            }
+        }
+        coordinator._fixture_keys = [(mac, 1)]
+        coordinator.async_set_updated_data({
+            (mac, 1): {
+                "addr": 1, "name": "Path lights", "type": 0,
+                "state": {"status": True, "level": 5000, "online": True},
+                "controller_mac": mac,
+            }
+        })
 
-    assert await hass.config_entries.async_setup(entry.entry_id)
+    with patch.object(
+        WACDataUpdateCoordinator, "async_refresh_inventory",
+        new=populate_inventory,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
     assert "light.path_lights" in hass.states.async_entity_ids()
@@ -94,12 +96,15 @@ async def test_setup_entry_keeps_location_when_controller_is_unavailable(
     entry = _entry()
     entry.add_to_hass(hass)
 
-    aioclient_mock.post(
-        "http://10.1.8.64:80/fixture",
-        exc=TimeoutError("controller offline"),
-    )
+    async def unavailable_inventory(coordinator):
+        coordinator.controller_errors["08:A6:F7:6C:2A:4C"] = "controller offline"
+        coordinator.async_set_updated_data({})
 
-    assert await hass.config_entries.async_setup(entry.entry_id)
+    with patch.object(
+        WACDataUpdateCoordinator, "async_refresh_inventory",
+        new=unavailable_inventory,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
     assert entry.entry_id in hass.data[DOMAIN]
