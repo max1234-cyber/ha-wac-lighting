@@ -127,3 +127,23 @@ async def async_remove_config_entry_device(
     )
     await hass.config_entries.async_reload(entry.entry_id)
     return True
+
+
+
+async def async_get_config_entry_diagnostics(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> dict:
+    """Return controller metadata and connection diagnostics."""
+    coordinator: WACDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    return {
+        "location_id": coordinator.location_id,
+        "controllers": {
+            mac: {
+                "name": coordinator.controllers[mac].get(CONF_NAME),
+                "host": coordinator.controllers[mac].get(CONF_HOST),
+                "device_info": coordinator.controller_info.get(mac, {}),
+                "last_error": coordinator.controller_errors.get(mac),
+            }
+            for mac in coordinator.controllers
+        },
+    }
