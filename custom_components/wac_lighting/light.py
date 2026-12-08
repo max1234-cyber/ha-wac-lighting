@@ -48,7 +48,7 @@ async def async_setup_entry(
 ) -> None:
     """Create fixture, native-group, and installation-wide group lights."""
     installation: WACInstallationRuntime = hass.data[DOMAIN][entry.entry_id]
-    added_merged_groups: set[str] = set()
+    merged_group_entities: dict[str, WACInstallationGroupLight] = {}
 
     def add_installation_groups() -> None:
         """Add a cross-controller group when all members become discoverable."""
@@ -72,16 +72,18 @@ async def async_setup_entry(
         new_entities = []
         for key, members in merged_members.items():
             controller_ids = {item["controller"].identifier for item in members.values()}
-            if len(controller_ids) < 2 or key in added_merged_groups:
+            if len(controller_ids) < 2:
                 continue
-            added_merged_groups.add(key)
-            new_entities.append(
-                WACInstallationGroupLight(
-                    key=key,
-                    name=merged_names[key],
-                    members=list(members.values()),
-                )
+            if key in merged_group_entities:
+                merged_group_entities[key].add_members(list(members.values()))
+                continue
+            entity = WACInstallationGroupLight(
+                key=key,
+                name=merged_names[key],
+                members=list(members.values()),
             )
+            merged_group_entities[key] = entity
+            new_entities.append(entity)
         if new_entities:
             async_add_entities(new_entities)
 
@@ -100,20 +102,15 @@ async def async_setup_entry(
             for address, fixture in (coordinator.data or {}).items():
                 if address in known_addresses:
                     continue
+                if fixture.get("type") not in SUPPORTED_LIGHT_TYPES:
+                    continue
                 known_addresses.add(address)
                 fixture_identifier = f"{controller.identifier}_fixture_{address}"
-                if fixture.get("type") in SUPPORTED_LIGHT_TYPES:
-                    new_entities.append(
-                        WACFixtureLight(
-                            coordinator, controller, address, fixture, fixture_identifier
-                        )
+                new_entities.append(
+                    WACFixtureLight(
+                        coordinator, controller, address, fixture, fixture_identifier
                     )
-                else:
-                    _LOGGER.debug(
-                        "Skipping WAC fixture %s with unsupported type %s",
-                        address,
-                        fixture.get("type"),
-                    )
+                )
 
             for address, group in coordinator.groups.items():
                 if address in known_group_addresses:
@@ -183,30 +180,47 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
                 "name": self._fixture_name,
                 "via_device": (DOMAIN, controller.identifier),
             }
+        self._min_kelvin = DEFAULT_MIN_KELVIN
+        self._max_kelvin = DEFAULT_MAX_KELVIN
+        self._attr_supported_color_modes = {ColorMode.BRIGHTNESS}
+        self._update_capabilities(fixture)
+
+    def _update_capabilities(self, fixture: dict[str, Any]) -> None:
+        """Refresh advertised capabilities without replacing the HA entity."""
+        self._fixture_type = int(fixture.get("type", self._fixture_type))
         detail = fixture.get("detail") or {}
         reported_min = self._valid_kelvin(detail.get("minColorTemp"))
         reported_max = self._valid_kelvin(detail.get("maxColorTemp"))
-        self._min_kelvin = reported_min or DEFAULT_MIN_KELVIN
-        self._max_kelvin = reported_max or DEFAULT_MAX_KELVIN
-        if self._min_kelvin >= self._max_kelvin:
-            self._min_kelvin, self._max_kelvin = DEFAULT_MIN_KELVIN, DEFAULT_MAX_KELVIN
-        # Home Assistant treats supported color modes as alternatives. BRIGHTNESS
-        # is only valid by itself; color-capable lights expose their color modes
-        # without also listing BRIGHTNESS.
+        minimum = reported_min or DEFAULT_MIN_KELVIN
+        maximum = reported_max or DEFAULT_MAX_KELVIN
+        if minimum >= maximum:
+            minimum, maximum = DEFAULT_MIN_KELVIN, DEFAULT_MAX_KELVIN
         if self._fixture_type in TUNABLE_WHITE_TYPES:
             modes = {ColorMode.COLOR_TEMP}
         elif self._fixture_type == TYPE_RGBW:
             modes = {ColorMode.RGB, ColorMode.COLOR_TEMP}
-            self._min_kelvin = reported_min or DEFAULT_RGBW_MIN_KELVIN
-            self._max_kelvin = reported_max or DEFAULT_MAX_KELVIN
-            if self._min_kelvin >= self._max_kelvin:
-                self._min_kelvin, self._max_kelvin = DEFAULT_RGBW_MIN_KELVIN, DEFAULT_MAX_KELVIN
+            minimum = reported_min or DEFAULT_RGBW_MIN_KELVIN
+            maximum = reported_max or DEFAULT_MAX_KELVIN
+            if minimum >= maximum:
+                minimum, maximum = DEFAULT_RGBW_MIN_KELVIN, DEFAULT_MAX_KELVIN
         else:
             modes = {ColorMode.BRIGHTNESS}
+        self._min_kelvin = minimum
+        self._max_kelvin = maximum
         self._attr_supported_color_modes = modes
         if ColorMode.COLOR_TEMP in modes:
-            self._attr_min_color_temp_kelvin = self._min_kelvin
-            self._attr_max_color_temp_kelvin = self._max_kelvin
+            self._attr_min_color_temp_kelvin = minimum
+            self._attr_max_color_temp_kelvin = maximum
+        else:
+            self._attr_min_color_temp_kelvin = None
+            self._attr_max_color_temp_kelvin = None
+
+    def _handle_coordinator_update(self) -> None:
+        """Apply newly reported fixture capabilities and update the same entity."""
+        fixture = self._fixture
+        if fixture:
+            self._update_capabilities(fixture)
+        super()._handle_coordinator_update()
 
     @staticmethod
     def _valid_kelvin(value: Any) -> int | None:
@@ -358,10 +372,47 @@ class WACInstallationGroupLight(LightEntity):
         self._members = members
         digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
         self._attr_unique_id = f"installation_group_{digest}"
-        types = {
-            (item["controller"].coordinator.data or {}).get(item["address"], {}).get("type")
-            for item in members
-        }
+        self._member_keys: set[tuple[str, int]] = set()
+        self._listening_controller_ids: set[str] = set()
+        self.add_members(members)
+
+    async def async_added_to_hass(self) -> None:
+        """Listen to each member controller's independent coordinator."""
+        await super().async_added_to_hass()
+        self._attach_member_listeners()
+
+    def add_members(self, members: list[dict[str, Any]]) -> None:
+        """Merge newly discovered members into this persistent group entity."""
+        for item in members:
+            key = (item["controller"].identifier, int(item["address"]))
+            if key in self._member_keys:
+                continue
+            self._member_keys.add(key)
+            self._members.append(item)
+        self._update_capabilities()
+        if getattr(self, "hass", None) is not None:
+            self._attach_member_listeners()
+            self.async_write_ha_state()
+
+    def _attach_member_listeners(self) -> None:
+        """Subscribe once to every controller represented in the group."""
+        for item in self._members:
+            controller = item["controller"]
+            if controller.identifier in self._listening_controller_ids:
+                continue
+            self._listening_controller_ids.add(controller.identifier)
+            self.async_on_remove(
+                controller.coordinator.async_add_listener(self.async_write_ha_state)
+            )
+
+    def _update_capabilities(self) -> None:
+        """Recompute the union of member fixture capabilities."""
+        fixtures = [
+            (item["controller"].coordinator.data or {}).get(item["address"])
+            for item in self._members
+        ]
+        fixtures = [fixture for fixture in fixtures if fixture]
+        types = {fixture.get("type") for fixture in fixtures}
         modes = set()
         if types & (TUNABLE_WHITE_TYPES | {TYPE_RGBW}):
             modes.add(ColorMode.COLOR_TEMP)
@@ -373,24 +424,14 @@ class WACInstallationGroupLight(LightEntity):
         if ColorMode.COLOR_TEMP in modes:
             ranges = [
                 WACGroupLight._fixture_kelvin_range(fixture)
-                for item in members
-                if (fixture := (item["controller"].coordinator.data or {}).get(item["address"]))
-                and fixture.get("type") in TUNABLE_WHITE_TYPES | {TYPE_RGBW}
+                for fixture in fixtures
+                if fixture.get("type") in TUNABLE_WHITE_TYPES | {TYPE_RGBW}
             ]
             self._attr_min_color_temp_kelvin = min(item[0] for item in ranges)
             self._attr_max_color_temp_kelvin = max(item[1] for item in ranges)
-
-    async def async_added_to_hass(self) -> None:
-        """Listen to each member controller's independent coordinator."""
-        await super().async_added_to_hass()
-        controllers = {
-            item["controller"].identifier: item["controller"]
-            for item in self._members
-        }
-        for controller in controllers.values():
-            self.async_on_remove(
-                controller.coordinator.async_add_listener(self.async_write_ha_state)
-            )
+        else:
+            self._attr_min_color_temp_kelvin = None
+            self._attr_max_color_temp_kelvin = None
 
     @property
     def name(self) -> str:
