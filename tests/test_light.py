@@ -39,6 +39,7 @@ def coordinator():
     value.last_update_success = True
     value.async_add_listener.return_value = lambda: None
     value.async_control_fixture = AsyncMock()
+    value.async_control_group = AsyncMock()
     return value
 
 
