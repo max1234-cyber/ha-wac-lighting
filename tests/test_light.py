@@ -469,8 +469,14 @@ def test_installation_group_adds_members_and_recomputes_capabilities():
     )
     original_unique_id = entity.unique_id
 
-    entity.add_members([{"controller": west, "address": 2}])
-    entity.add_members([{"controller": west, "address": 2}])
+    entity.set_members([
+        {"controller": east, "address": 1},
+        {"controller": west, "address": 2},
+    ])
+    entity.set_members([
+        {"controller": east, "address": 1},
+        {"controller": west, "address": 2},
+    ])
 
     assert entity.unique_id == original_unique_id
     assert len(entity._members) == 2
