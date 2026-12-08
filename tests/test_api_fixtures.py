@@ -41,23 +41,23 @@ async def test_fixture_inventory_uses_address_list_then_batched_read(session, wa
 
     fixtures = await WACApi(session, "192.0.2.10", 80).list_fixtures()
 
-    assert [fixture["addr"] for fixture in fixtures] == [1001, 1002, 1003]
+    assert [fixture["addr"] for fixture in fixtures] == [4101, 4102, 4103]
     assert fixtures[1]["state"]["colormode"] == "RGB"
     assert fixtures[2]["state"]["colorTempLevel"] == 4
     assert [call.kwargs["json"] for call in session.post.call_args_list] == [
         {"action": 5},
-        {"action": 3, "addr": [1001, 1002, 1003]},
+        {"action": 3, "addr": [4101, 4102, 4103]},
     ]
 
 
 async def test_single_fixture_read_accepts_flat_response(session, wac_api_response):
     session.post.return_value = FixtureResponse(wac_api_response("fixture_read_single.json"))
 
-    fixture = await WACApi(session, "192.0.2.10", 80).read_fixture(1001)
+    fixture = await WACApi(session, "192.0.2.10", 80).read_fixture(4101)
 
-    assert fixture["addr"] == 1001
-    assert fixture["state"]["level"] == 5500
-    assert session.post.call_args.kwargs["json"] == {"action": 3, "addr": 1001}
+    assert fixture["addr"] == 4101
+    assert fixture["state"]["level"] == 6400
+    assert session.post.call_args.kwargs["json"] == {"action": 3, "addr": 4101}
 
 
 async def test_group_inventory_uses_list_then_details(session, wac_api_response):
@@ -69,11 +69,11 @@ async def test_group_inventory_uses_list_then_details(session, wac_api_response)
     groups = await WACApi(session, "192.0.2.10", 80).list_groups()
 
     assert groups == [
-        {"addr": 2001, "name": "Front garden sample", "fixture": [1001, 1002]}
+        {"addr": 4201, "name": "Front beds", "fixture": [4101, 4102]}
     ]
     assert [call.kwargs["json"] for call in session.post.call_args_list] == [
         {"action": 5},
-        {"action": 3, "addr": [2001]},
+        {"action": 3, "addr": [4201]},
     ]
 
 
@@ -81,12 +81,12 @@ async def test_fixture_control_action_four_payload_and_response(session, wac_api
     session.post.return_value = FixtureResponse(wac_api_response("fixture_control_success.json"))
 
     response = await WACApi(session, "192.0.2.10", 80).control_fixture(
-        1001, {"status": True, "level": 6000}
+        4101, {"status": True, "level": 6000}
     )
 
     assert response == {"result": 0}
     assert session.post.call_args.kwargs["json"] == {
         "action": 4,
-        "addr": 1001,
+        "addr": 4101,
         "state": {"status": True, "level": 6000},
     }
