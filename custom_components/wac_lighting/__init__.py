@@ -84,7 +84,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "name": device_name,
             "configuration_url": f"http://{host}:{port}",
             "serial_number": data.get(CONF_MAC),
-            "sw_version": data.get(CONF_FIRMWARE_VERSION) or coordinator.device_info.get("fwVer") or None,
+            "sw_version": (
+                data.get(CONF_FIRMWARE_VERSION)
+                or coordinator.device_info.get("fwVer")
+                or None
+            ),
         }
         if subentry_id is not None:
             device_kwargs["config_subentry_id"] = subentry_id
@@ -119,7 +123,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         if installation is not None:
             await asyncio.gather(
-                *(controller.coordinator.async_shutdown() for controller in installation.controllers)
+                *(
+                    controller.coordinator.async_shutdown()
+                    for controller in installation.controllers
+                )
             )
     return unload_ok
 
