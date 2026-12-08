@@ -11,7 +11,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from .const import CONF_MAC, DOMAIN
+from .const import DOMAIN
 from .coordinator import WACDataUpdateCoordinator
 from .runtime import WACControllerRuntime, WACInstallationRuntime
 _LOGGER = logging.getLogger(__name__)
@@ -41,7 +41,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         known_addresses: set[int] = set()
         known_group_addresses: set[int] = set()
 
-        def add_controller_entities(controller=controller, coordinator=coordinator) -> None:
+        def add_controller_entities(controller=controller, coordinator=coordinator, known_addresses=known_addresses, known_group_addresses=known_group_addresses) -> None:
             new_entities = []
             for address, fixture in (coordinator.data or {}).items():
                 if address in known_addresses:
@@ -180,6 +180,27 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
             and self._address in self.coordinator.data
             and self._state.get("online", True) is not False
         )
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Expose detailed fixture information for troubleshooting."""
+        detail = self._fixture.get("detail") or {}
+        return {
+            "fixture_address": self._address,
+            "fixture_type": self._fixture.get("type"),
+            "online": self._state.get("online"),
+            "mode": self._state.get("mode"),
+            "color_mode": self._state.get("colormode"),
+            "fixture_model": detail.get("model"),
+            "led_driver": detail.get("ledDriver"),
+            "firmware_version": detail.get("fwVer"),
+            "schematic_version": detail.get("schemVer"),
+            "pcb_version": detail.get("pcbVer"),
+            "bus_version": detail.get("busVer"),
+            "rated_current_ma": detail.get("currentOutput"),
+            "configured_current_level": detail.get("currentLevel"),
+            "device_capabilities": detail.get("devAbility"),
+        }
 
     @property
     def is_on(self) -> bool | None:
