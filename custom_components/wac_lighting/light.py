@@ -88,12 +88,13 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         self._max_kelvin = reported_max or DEFAULT_MAX_KELVIN
         if self._min_kelvin >= self._max_kelvin:
             self._min_kelvin, self._max_kelvin = DEFAULT_MIN_KELVIN, DEFAULT_MAX_KELVIN
-        modes = {ColorMode.BRIGHTNESS}
+        # Home Assistant treats supported color modes as alternatives. BRIGHTNESS
+        # is only valid by itself; color-capable lights expose their color modes
+        # without also listing BRIGHTNESS.
         if self._fixture_type in TUNABLE_WHITE_TYPES:
-            modes.add(ColorMode.COLOR_TEMP)
+            modes = {ColorMode.COLOR_TEMP}
         elif self._fixture_type == TYPE_RGBW:
-            modes.add(ColorMode.RGB)
-            modes.add(ColorMode.COLOR_TEMP)
+            modes = {ColorMode.RGB, ColorMode.COLOR_TEMP}
             self._min_kelvin = reported_min or DEFAULT_RGBW_MIN_KELVIN
             self._max_kelvin = reported_max or DEFAULT_MAX_KELVIN
             if self._min_kelvin >= self._max_kelvin:
@@ -152,6 +153,10 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
             return ColorMode.RGB
         if current == "CCT" and ColorMode.COLOR_TEMP in self._attr_supported_color_modes:
             return ColorMode.COLOR_TEMP
+        if ColorMode.COLOR_TEMP in self._attr_supported_color_modes:
+            return ColorMode.COLOR_TEMP
+        if ColorMode.RGB in self._attr_supported_color_modes:
+            return ColorMode.RGB
         return ColorMode.BRIGHTNESS
 
     @property
@@ -239,11 +244,16 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
             if member in coordinator.data
         ]
         member_types = {fixture.get("type") for fixture in member_fixtures}
-        modes = {ColorMode.BRIGHTNESS}
+        # Groups expose the union of their members' color capabilities.
+        # BRIGHTNESS is only a standalone mode in Home Assistant, not an
+        # additional mode alongside RGB or color temperature.
+        modes = set()
         if member_types & (TUNABLE_WHITE_TYPES | {TYPE_RGBW}):
             modes.add(ColorMode.COLOR_TEMP)
         if TYPE_RGBW in member_types:
             modes.add(ColorMode.RGB)
+        if not modes:
+            modes.add(ColorMode.BRIGHTNESS)
         self._attr_supported_color_modes = modes
 
         if ColorMode.COLOR_TEMP in modes:
@@ -306,9 +316,9 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         return round(sum(levels) / len(levels) * 255 / 10000)
 
     @property
-    def color_mode(self) -> ColorMode:
+    def color_mode(self) -> ColorMode | None:
         if not self.is_on:
-            return ColorMode.BRIGHTNESS
+            return None
         current_modes = {
             str(state.get("colormode", "")).upper()
             for state in self._member_states
@@ -317,6 +327,10 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
             return ColorMode.RGB
         if "CCT" in current_modes and ColorMode.COLOR_TEMP in self._attr_supported_color_modes:
             return ColorMode.COLOR_TEMP
+        if ColorMode.COLOR_TEMP in self._attr_supported_color_modes:
+            return ColorMode.COLOR_TEMP
+        if ColorMode.RGB in self._attr_supported_color_modes:
+            return ColorMode.RGB
         return ColorMode.BRIGHTNESS
 
     @property
