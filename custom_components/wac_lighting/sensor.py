@@ -6,7 +6,11 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.device_registry import ChildDeviceInfo
+
+try:
+    from homeassistant.helpers.device_registry import ChildDeviceInfo
+except ImportError:  # Home Assistant versions before child-device support
+    ChildDeviceInfo = None
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -58,11 +62,15 @@ class WACControllerStatusSensor(CoordinatorEntity[WACDataUpdateCoordinator], Sen
         self._attr_unique_id = (
             f"{entry.data[CONF_LOCATION_ID]}_{self._mac}_connection"
         )
-        self._attr_device_info = ChildDeviceInfo(
-            identifiers={(DOMAIN, f"controller_{self._mac}")},
-            parent_device_id=parent_device_id,
-            name=controller.get(CONF_NAME),
-        )
+        identifiers = {(DOMAIN, f"controller_{self._mac}")}
+        if ChildDeviceInfo is not None:
+            self._attr_device_info = ChildDeviceInfo(
+                identifiers=identifiers,
+                parent_device_id=parent_device_id,
+                name=controller.get(CONF_NAME),
+            )
+        else:
+            self._attr_device_info = {"identifiers": identifiers}
 
     @property
     def native_value(self) -> str:
