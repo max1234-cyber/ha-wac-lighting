@@ -251,16 +251,12 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 (DOMAIN, f"location_{self._location_id}")
             )
             self._location_name = (
-                (
-                    location_device.name_by_user or location_device.name
-                )
+                location_device.name_by_user or location_device.name
                 if location_device is not None
                 else None
-            ) or (
-                existing_location.title
-                or existing_location.data.get(CONF_LOCATION_NAME)
-                or self._location_id
             )
+            if not self._location_name:
+                return self.async_abort(reason="location_device_not_found")
 
         if user_input is not None:
             controller_name = str(user_input.get("controller_name") or "").strip()
