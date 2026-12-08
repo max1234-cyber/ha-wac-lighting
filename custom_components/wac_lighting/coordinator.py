@@ -1,23 +1,27 @@
 """Coordinator and local REST API client for WAC Lighting."""
 from __future__ import annotations
+
 import asyncio
 import logging
 from datetime import timedelta
 from typing import Any
+
 from aiohttp import ClientError, ClientSession, ClientTimeout
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-from .const import CONF_HOST, CONF_PORT, DOMAIN
+
+from .const import DOMAIN
+
 _LOGGER = logging.getLogger(__name__)
 
-WAC_ERROR_CODES = {
-    "-6": "SCM communication error (STRUT_SCM_COMM_ERROR)",
-}
+WAC_ERROR_CODES = {"-6": "SCM communication error (STRUT_SCM_COMM_ERROR)"}
+
 
 class WACApi:
     """Small client for the WAC local REST API."""
+
     def __init__(self, session: ClientSession, host: str, port: int) -> None:
         self._session = session
         self._url = f"http://{host}:{port}"
@@ -27,25 +31,13 @@ class WACApi:
         url = f"{self._url}{path}"
         _LOGGER.debug("WAC API request: POST %s payload=%s", url, payload)
         try:
-            async with self._session.post(
-                url, json=payload, timeout=ClientTimeout(total=10)
-            ) as response:
+            async with self._session.post(url, json=payload, timeout=ClientTimeout(total=10)) as response:
                 if response.status >= 400:
                     body = await response.text()
-                    _LOGGER.error(
-                        "WAC API HTTP error: POST %s returned HTTP %s; body=%s",
-                        url,
-                        response.status,
-                        body,
-                    )
+                    _LOGGER.error("WAC API HTTP error: POST %s returned HTTP %s; body=%s", url, response.status, body)
                     response.raise_for_status()
                 data = await response.json(content_type=None)
-                _LOGGER.debug(
-                    "WAC API response: POST %s HTTP %s body=%s",
-                    url,
-                    response.status,
-                    data,
-                )
+                _LOGGER.debug("WAC API response: POST %s HTTP %s body=%s", url, response.status, data)
         except asyncio.TimeoutError as err:
             _LOGGER.error("WAC API request timed out: POST %s: %s", url, err)
             raise HomeAssistantError("WAC API request timed out") from err
@@ -57,27 +49,17 @@ class WACApi:
             raise HomeAssistantError(f"WAC API returned invalid JSON: {err}") from err
 
         if not isinstance(data, dict):
-            _LOGGER.error("WAC API returned a non-object response: POST %s body=%s", url, data)
             raise HomeAssistantError("WAC API returned an invalid response")
-
         result = data.get("result")
         if result not in (0, "0", "STRUT_SUCCESS", "SUCCESS"):
-            _LOGGER.error(
-                "WAC API action %s failed: POST %s returned result=%s; response=%s",
-                payload.get("action"),
-                url,
-                result if result is not None else "missing result",
-                data,
-            )
             error_code = str(result) if result is not None else None
             description = WAC_ERROR_CODES.get(error_code, error_code or "missing result")
-            raise HomeAssistantError(
-                f"WAC API action {payload.get('action')} failed: {description}"
-            )
+            _LOGGER.error("WAC API action %s failed: POST %s result=%s response=%s", payload.get("action"), url, result, data)
+            raise HomeAssistantError(f"WAC API action {payload.get('action')} failed: {description}")
         return data
 
     async def read_device_info(self) -> dict[str, Any]:
-        """Read device information, including its MyWAC-assigned name."""
+        """Read controller metadata."""
         return await self.post("/device", {"query": True})
 
     async def list_fixtures(self) -> list[dict[str, Any]]:
@@ -95,7 +77,7 @@ class WACApi:
         return [item for item in fixtures if isinstance(item, dict) and item.get("addr") is not None]
 
     async def control_fixture(self, address: int, state: dict[str, Any]) -> dict[str, Any]:
-        """Send a fixture state update and return the transformer response."""
+        """Control a single fixture."""
         return await self.post("/fixture", {"action": 4, "addr": address, "state": state})
 
     async def list_groups(self) -> list[dict[str, Any]]:
@@ -116,7 +98,7 @@ class WACApi:
         raise HomeAssistantError("WAC group read did not contain group details")
 
     async def control_group(self, address: int, state: dict[str, Any]) -> dict[str, Any]:
-        """Control all fixtures in a WAC group and return the raw response."""
+        """Control all fixtures in one controller-local group."""
         return await self.post("/group", {"action": 4, "addr": address, "state": state})
 
     async def read_fixtures(self, addresses: list[int]) -> list[dict[str, Any]]:
@@ -130,37 +112,33 @@ class WACApi:
         return [item for item in fixtures if isinstance(item, dict) and item.get("addr") is not None]
 
     async def read_fixture(self, address: int) -> dict[str, Any]:
-        """Read one fixture when a control response omits its resulting state."""
+        """Read one fixture after a control response omits resulting state."""
         response = await self.post("/fixture", {"action": 3, "addr": address})
-        fixture = response.get("fixture")
-        if isinstance(fixture, list):
-            for item in fixture:
+        fixtures = response.get("fixture")
+        if isinstance(fixtures, list):
+            for item in fixtures:
                 if isinstance(item, dict) and int(item.get("addr", -1)) == address:
                     return item
         if response.get("addr") is not None:
-            return {
-                "addr": response.get("addr"),
-                "name": response.get("name"),
-                "type": response.get("type"),
-                "state": response.get("state"),
-                "tune": response.get("tune"),
-                "detail": response.get("detail"),
-            }
+            return {key: response.get(key) for key in ("addr", "name", "type", "state", "tune", "detail")}
         raise HomeAssistantError(f"WAC API did not return fixture {address}")
 
 
 class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]]):
-    """Fetch all fixture data from a WAC transformer."""
-    def __init__(self, hass: HomeAssistant, entry) -> None:
-        self.api = WACApi(async_get_clientsession(hass), entry.data[CONF_HOST], entry.data[CONF_PORT])
+    """Independently poll one physical WAC controller."""
+
+    def __init__(self, hass: HomeAssistant, host: str, port: int) -> None:
+        self.host = host
+        self.port = port
+        self.api = WACApi(async_get_clientsession(hass), host, port)
         self.groups: dict[int, dict[str, Any]] = {}
-        super().__init__(hass, _LOGGER, name=DOMAIN, update_interval=timedelta(seconds=60))
+        self.device_info: dict[str, Any] = {}
+        super().__init__(hass, _LOGGER, name=f"{DOMAIN}_{host}", update_interval=timedelta(seconds=60))
 
     async def _async_update_data(self) -> dict[int, dict[str, Any]]:
-        """Fetch fixture list and details."""
+        """Fetch fixtures and groups for this controller only."""
         try:
-            fixtures = await self.api.list_fixtures()
-            groups = await self.api.list_groups()
+            fixtures, groups = await asyncio.gather(self.api.list_fixtures(), self.api.list_groups())
         except HomeAssistantError as err:
             raise UpdateFailed(str(err)) from err
         self.groups = {}
@@ -177,19 +155,16 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]])
         result: dict[int, dict[str, Any]] = {}
         for fixture in fixtures:
             try:
-                address = int(fixture["addr"])
+                result[int(fixture["addr"])] = fixture
             except (KeyError, TypeError, ValueError):
                 _LOGGER.warning("Ignoring WAC fixture with invalid address: %s", fixture)
-                continue
-            result[address] = fixture
         return result
 
     async def async_control_group(self, address: int, state: dict[str, Any]) -> None:
-        """Control a WAC group and refresh its member states."""
+        """Control a native group and refresh its member fixture states."""
         await self.api.control_group(address, state)
-        members = self.groups.get(address, {}).get("fixture", [])
-        fixtures = await self.api.read_fixtures(members)
-        updated = dict(self.data)
+        fixtures = await self.api.read_fixtures(self.groups.get(address, {}).get("fixture", []))
+        updated = dict(self.data or {})
         for fixture in fixtures:
             try:
                 updated[int(fixture["addr"])] = fixture
@@ -198,7 +173,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]])
         self.async_set_updated_data(updated)
 
     async def async_control_fixture(self, address: int, state: dict[str, Any]) -> None:
-        """Control a fixture and publish its resulting state."""
+        """Control one fixture and publish its resulting state."""
         response = await self.api.control_fixture(address, state)
         returned_state = response.get("state")
         if not isinstance(returned_state, dict):
@@ -206,9 +181,8 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]])
             returned_state = fixture.get("state")
         if not isinstance(returned_state, dict):
             raise HomeAssistantError(f"WAC API did not return state for fixture {address}")
-
-        updated = dict(self.data)
-        current_fixture = dict(updated.get(address, {}))
-        current_fixture["state"] = returned_state
-        updated[address] = current_fixture
+        updated = dict(self.data or {})
+        current = dict(updated.get(address, {}))
+        current["state"] = returned_state
+        updated[address] = current
         self.async_set_updated_data(updated)
