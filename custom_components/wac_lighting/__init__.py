@@ -39,10 +39,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if subentry.subentry_type == "controller"
     ]
 
-    # Compatibility while an old one-controller config entry remains installed.
-    if not controller_configs and CONF_HOST in entry.data:
-        controller_configs.append((None, entry.title, dict(entry.data)))
-
     controllers: list[WACControllerRuntime] = []
     device_registry = dr.async_get(hass)
 
@@ -106,7 +102,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
 
     if not controllers:
-        _LOGGER.error("WAC installation %s has no configured controllers", entry.title)
+        _LOGGER.info("WAC installation %s has no controllers configured yet", entry.title)
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = WACInstallationRuntime(controllers)
 
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
