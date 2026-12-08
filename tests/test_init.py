@@ -68,10 +68,10 @@ async def test_setup_entry_creates_location_controller_and_entities(
         assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert "light.path_lights" in hass.states.async_entity_ids()
-    assert hass.states.get("light.path_lights").state == "on"
-    assert "light.front_yard" in hass.states.async_entity_ids()
-    assert hass.states.get("light.front_yard").attributes["icon"] == "mdi:lightbulb-group"
+    assert "light.wac_garden_path_lights" in hass.states.async_entity_ids()
+    assert hass.states.get("light.wac_garden_path_lights").state == "on"
+    assert "light.wac_garden_front_yard" in hass.states.async_entity_ids()
+    assert hass.states.get("light.wac_garden_front_yard").attributes["icon"] == "mdi:lightbulb-group"
 
     registry = dr.async_get(hass)
     location = registry.async_get_device(
