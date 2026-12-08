@@ -49,13 +49,12 @@ def test_supported_fixture_types_have_expected_color_modes(entry, coordinator, f
     )
     assert entity.name == "Garden"
     assert entity.unique_id == "08:A6:F7:6C:2A:4C_1"
-    assert ColorMode.BRIGHTNESS in entity.supported_color_modes
     if fixture_type == 2:
-        assert entity.supported_color_modes == [ColorMode.BRIGHTNESS, ColorMode.COLOR_TEMP, ColorMode.RGB] or set(entity.supported_color_modes) == {ColorMode.BRIGHTNESS, ColorMode.COLOR_TEMP, ColorMode.RGB}
+        assert set(entity.supported_color_modes) == {ColorMode.COLOR_TEMP, ColorMode.RGB}
     elif fixture_type in (1, 14, 15):
-        assert ColorMode.COLOR_TEMP in entity.supported_color_modes
+        assert set(entity.supported_color_modes) == {ColorMode.COLOR_TEMP}
     else:
-        assert entity.supported_color_modes == [ColorMode.BRIGHTNESS] or set(entity.supported_color_modes) == {ColorMode.BRIGHTNESS}
+        assert set(entity.supported_color_modes) == {ColorMode.BRIGHTNESS}
 
 
 def test_kelvin_limits_use_reported_values(entry, coordinator):
@@ -155,7 +154,7 @@ def test_group_light_computes_union_of_member_capabilities(entry, coordinator):
     }
     entity = WACGroupLight(coordinator, entry, 9, {"name": "Mixed"}, [1, 2, 3])
     assert set(entity.supported_color_modes) == {
-        ColorMode.BRIGHTNESS, ColorMode.COLOR_TEMP, ColorMode.RGB
+        ColorMode.COLOR_TEMP, ColorMode.RGB
     }
     assert entity.min_color_temp_kelvin == 2200
     assert entity.max_color_temp_kelvin == 6500
