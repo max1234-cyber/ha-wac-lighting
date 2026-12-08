@@ -61,7 +61,9 @@ def _device_name(service_name: str, mac: str | None = None) -> str:
             break
     if name:
         return name
-    return f"WAC ColorScaping {mac[-5:].replace(':', '')}" if mac else "WAC ColorScaping Transformer"
+    if mac:
+        return f"WAC ColorScaping {mac[-5:].replace(':', '')}"
+    return "WAC ColorScaping Transformer"
 
 
 def _controller_unique_id(data: Mapping[str, Any]) -> str:
@@ -158,7 +160,9 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         try:
             response = await api.post("/fixture", {"action": 5})
             if not isinstance(response.get("addr"), list):
-                raise HomeAssistantError("WAC fixture-list response did not contain an address list")
+                raise HomeAssistantError(
+                    "WAC fixture-list response did not contain an address list"
+                )
         except (HomeAssistantError, OSError) as err:
             _LOGGER.warning("Could not validate WAC controller %s:%s: %s", host, port, err)
             return {}, "cannot_connect"
@@ -174,13 +178,21 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         properties = _normalise_properties(discovery_info.properties)
         protocol = properties.get("protocol", "")
         if protocol.casefold() != EXPECTED_PROTOCOL.casefold():
-            _LOGGER.debug("Ignoring unsupported WAC service %s with protocol %r", discovery_info.name, protocol)
+            _LOGGER.debug(
+                "Ignoring unsupported WAC service %s with protocol %r",
+                discovery_info.name,
+                protocol,
+            )
             return self.async_abort(reason="not_supported")
 
         advertised_mac = properties.get("mac", "")
         mac = _normalise_mac(advertised_mac) if advertised_mac else None
         if advertised_mac and mac is None:
-            _LOGGER.warning("Ignoring WAC service %s with invalid MAC %r", discovery_info.name, advertised_mac)
+            _LOGGER.warning(
+                "Ignoring WAC service %s with invalid MAC %r",
+                discovery_info.name,
+                advertised_mac,
+            )
             return self.async_abort(reason="invalid_mac")
 
         host = str(discovery_info.ip_address)
