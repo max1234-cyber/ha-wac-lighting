@@ -55,7 +55,7 @@ class WACApi:
                         response.status,
                         data,
                     )
-        except asyncio.TimeoutError as err:
+        except TimeoutError as err:
             _LOGGER.error("WAC API request timed out: POST %s: %s", url, err)
             raise HomeAssistantError("WAC API request timed out") from err
         except ClientError as err:
@@ -71,8 +71,16 @@ class WACApi:
         if result not in (0, "0", "STRUT_SUCCESS", "SUCCESS"):
             error_code = str(result) if result is not None else None
             description = WAC_ERROR_CODES.get(error_code, error_code or "missing result")
-            _LOGGER.error("WAC API action %s failed: POST %s result=%s response=%s", payload.get("action"), url, result, data)
-            raise HomeAssistantError(f"WAC API action {payload.get('action')} failed: {description}")
+            _LOGGER.error(
+                "WAC API action %s failed: POST %s result=%s response=%s",
+                payload.get("action"),
+                url,
+                result,
+                data,
+            )
+            raise HomeAssistantError(
+                f"WAC API action {payload.get('action')} failed: {description}"
+            )
         return data
 
     async def read_device_info(self) -> dict[str, Any]:
@@ -91,7 +99,11 @@ class WACApi:
         fixtures = result.get("fixture", [])
         if not isinstance(fixtures, list):
             raise HomeAssistantError("WAC fixture read did not contain a fixture list")
-        return [item for item in fixtures if isinstance(item, dict) and item.get("addr") is not None]
+        return [
+            item
+            for item in fixtures
+            if isinstance(item, dict) and item.get("addr") is not None
+        ]
 
     async def control_fixture(self, address: int, state: dict[str, Any]) -> dict[str, Any]:
         """Control a single fixture."""
@@ -109,9 +121,19 @@ class WACApi:
         response = await self.post("/group", {"action": 3, "addr": addresses})
         groups = response.get("group")
         if isinstance(groups, list):
-            return [item for item in groups if isinstance(item, dict) and item.get("addr") is not None]
+            return [
+                item
+                for item in groups
+                if isinstance(item, dict) and item.get("addr") is not None
+            ]
         if response.get("addr") is not None:
-            return [{"addr": response["addr"], "name": response.get("name"), "fixture": response.get("fixture", [])}]
+            return [
+                {
+                    "addr": response["addr"],
+                    "name": response.get("name"),
+                    "fixture": response.get("fixture", []),
+                }
+            ]
         raise HomeAssistantError("WAC group read did not contain group details")
 
     async def control_group(self, address: int, state: dict[str, Any]) -> dict[str, Any]:
@@ -137,7 +159,10 @@ class WACApi:
                 if isinstance(item, dict) and int(item.get("addr", -1)) == address:
                     return item
         if response.get("addr") is not None:
-            return {key: response.get(key) for key in ("addr", "name", "type", "state", "tune", "detail")}
+            return {
+                key: response.get(key)
+                for key in ("addr", "name", "type", "state", "tune", "detail")
+            }
         raise HomeAssistantError(f"WAC API did not return fixture {address}")
 
 
@@ -153,7 +178,12 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]])
         # All operations on one controller share an SCM bus. Serialize polling
         # and control commands so independent entities cannot contend for it.
         self._api_lock = asyncio.Lock()
-        super().__init__(hass, _LOGGER, name=f"{DOMAIN}_{host}", update_interval=timedelta(seconds=60))
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=f"{DOMAIN}_{host}",
+            update_interval=timedelta(seconds=60),
+        )
 
     async def _async_update_data(self) -> dict[int, dict[str, Any]]:
         """Fetch fixtures and groups for this controller only."""
