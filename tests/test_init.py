@@ -98,7 +98,7 @@ async def test_setup_entry_creates_controller_fixture_and_group_entities(
     await hass.async_block_till_done()
 
     assert hass.states.get("light.path_lights").state == "on"
-    assert "light.front_yard" in hass.states.async_entity_ids()
+    assert "light.garden_east_front_yard" in hass.states.async_entity_ids()
     assert "sensor.garden_east_connection" in hass.states.async_entity_ids()
     assert hass.states.get("sensor.garden_east_connection").state == "Connected"
 
