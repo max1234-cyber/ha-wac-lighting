@@ -3,11 +3,12 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
-import pytest
 from homeassistant.const import CONF_HOST, CONF_MAC, CONF_NAME, CONF_PORT
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+import pytest
 
 from custom_components.wac_lighting.config_flow import (
     INSTALLATION_UNIQUE_ID,
@@ -144,7 +145,12 @@ async def test_zeroconf_rejects_wrong_protocol(hass):
     discovery = type(
         "Discovery",
         (),
-        {"properties": {"protocol": "other"}, "ip_address": "1.2.3.4", "port": 80, "name": "unknown"},
+        {
+            "properties": {"protocol": "other"},
+            "ip_address": "1.2.3.4",
+            "port": 80,
+            "name": "unknown",
+        },
     )()
     result = await flow.async_step_zeroconf(discovery)
     assert result["type"] is FlowResultType.ABORT
