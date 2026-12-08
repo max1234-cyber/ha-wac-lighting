@@ -231,6 +231,10 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if error:
             return self.async_abort(reason=error)
         self._discovery_name = advertised_name
+        self.context = {
+            **self.context,
+            "title_placeholders": {"discovery_name": advertised_name},
+        }
         return await self.async_step_confirm()
 
     async def async_step_confirm(
