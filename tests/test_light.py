@@ -1,5 +1,5 @@
 """Tests for WAC fixture and location-wide group light entities."""
-from __future__ import annotations
+from __future__ import annotations  # noqa: I001
 
 from unittest.mock import AsyncMock, MagicMock
 
@@ -70,7 +70,10 @@ def test_rgbw_kelvin_limits_use_default_when_missing(entry, coordinator):
     assert entity.max_color_temp_kelvin == DEFAULT_MAX_KELVIN
 
 
-@pytest.mark.parametrize(("level", "expected"), [(0, 0), (5000, 128), (10000, 255), (12000, 255), (-1, 0)])
+@pytest.mark.parametrize(
+    ("level", "expected"),
+    [(0, 0), (5000, 128), (10000, 255), (12000, 255), (-1, 0)],
+)
 def test_brightness_conversion(entry, coordinator, level, expected):
     coordinator.data = {(MAC, 1): {"state": {"level": level}}}
     entity = WACFixtureLight(coordinator, entry, (MAC, 1), {"addr": 1, "type": 0})
@@ -101,7 +104,10 @@ def test_offline_and_missing_fixtures_are_unavailable(entry, coordinator):
     assert entity.available is False
 
 
-@pytest.mark.parametrize(("step", "expected"), [(1, 2000), (4, 4250), (7, 6500), (0, 2000), (8, 6500)])
+@pytest.mark.parametrize(
+    ("step", "expected"),
+    [(1, 2000), (4, 4250), (7, 6500), (0, 2000), (8, 6500)],
+)
 def test_tunable_white_step_to_kelvin(entry, coordinator, step, expected):
     coordinator.data = {(MAC, 1): {"state": {"colorTempLevel": step}}}
     entity = WACFixtureLight(coordinator, entry, (MAC, 1), {"addr": 1, "type": 1})
@@ -163,8 +169,20 @@ def test_group_capabilities_are_union_of_member_types(entry, coordinator):
 
 def test_group_aggregates_rgb_and_cct_state(entry, coordinator):
     coordinator.data = {
-        (MAC, 1): {"type": 2, "state": {"status": True, "colormode": "RGB", "red": 10, "green": 20, "blue": 30}},
-        (MAC, 2): {"type": 2, "state": {"status": True, "colormode": "RGB", "red": 30, "green": 40, "blue": 50}},
+        (MAC, 1): {
+            "type": 2,
+            "state": {
+                "status": True, "colormode": "RGB",
+                "red": 10, "green": 20, "blue": 30,
+            },
+        },
+        (MAC, 2): {
+            "type": 2,
+            "state": {
+                "status": True, "colormode": "RGB",
+                "red": 30, "green": 40, "blue": 50,
+            },
+        },
         (MAC, 3): {"type": 1, "state": {"status": True, "colormode": "CCT", "colorTempLevel": 4}},
     }
     entity = WACGroupLight(
@@ -208,7 +226,9 @@ async def test_group_rgb_control(entry, coordinator):
 async def test_fixture_turn_on_and_off(entry, coordinator):
     entity = WACFixtureLight(coordinator, entry, (MAC, 1), {"addr": 1, "type": 0})
     await entity.async_turn_on(**{ATTR_BRIGHTNESS: 128})
-    coordinator.async_control_fixture.assert_awaited_once_with(MAC, 1, {"status": True, "level": 5020})
+    coordinator.async_control_fixture.assert_awaited_once_with(
+        MAC, 1, {"status": True, "level": 5020}
+    )
     await entity.async_turn_off()
     coordinator.async_control_fixture.assert_awaited_with(MAC, 1, {"status": False})
 
