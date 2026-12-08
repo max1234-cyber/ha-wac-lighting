@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.wac_lighting.const import (
@@ -169,9 +170,38 @@ async def test_remove_controller_keeps_location_and_reloads_remaining_controller
             name="Pool Controller",
         )
 
+    entity_registry = er.async_get(hass)
+    fixture_entity = entity_registry.async_get_or_create(
+        "light", DOMAIN, f"location-1_08:A6:F7:6C:2A:4C_1",
+        config_entry=entry, device_id=location.id,
+    )
+    remaining_fixture_entity = entity_registry.async_get_or_create(
+        "light", DOMAIN, f"location-1_{second_mac}_1",
+        config_entry=entry, device_id=location.id,
+    )
+    removed_only_group = entity_registry.async_get_or_create(
+        "light", DOMAIN, "location-1_group_10",
+        config_entry=entry, device_id=location.id,
+    )
+    shared_group = entity_registry.async_get_or_create(
+        "light", DOMAIN, "location-1_group_11",
+        config_entry=entry, device_id=location.id,
+    )
+    from types import SimpleNamespace
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = SimpleNamespace(
+        groups={
+            10: {"controllers": { "08:A6:F7:6C:2A:4C" }},
+            11: {"controllers": { "08:A6:F7:6C:2A:4C", second_mac }},
+        }
+    )
+
     with patch.object(hass.config_entries, "async_reload", return_value=True) as reload:
         assert await async_remove_config_entry_device(hass, entry, controller)
 
+    assert entity_registry.async_get(fixture_entity.entity_id) is None
+    assert entity_registry.async_get(removed_only_group.entity_id) is None
+    assert entity_registry.async_get(remaining_fixture_entity.entity_id) is not None
+    assert entity_registry.async_get(shared_group.entity_id) is not None
     assert [item[CONF_MAC] for item in entry.data[CONF_CONTROLLERS]] == [second_mac]
     reload.assert_awaited_once_with(entry.entry_id)
     assert registry.async_get_device(
