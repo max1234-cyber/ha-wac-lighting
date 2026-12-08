@@ -295,3 +295,118 @@ async def test_installation_group_serializes_commands_per_controller(entry, coor
     second_coordinator.async_control_fixture.assert_awaited_once_with(
         3, {"status": False}
     )
+
+
+def _installation_controller(identifier, fixture_data):
+    coordinator = MagicMock()
+    coordinator.data = fixture_data
+    coordinator.last_update_success = True
+    coordinator.async_add_listener.return_value = lambda: None
+    coordinator.async_control_fixture = AsyncMock()
+    return WACControllerRuntime(
+        subentry_id=identifier,
+        title=identifier,
+        data={},
+        identifier=identifier,
+        coordinator=coordinator,
+        device_id=f"{identifier}-device",
+    )
+
+
+def test_installation_group_aggregates_state_across_controllers():
+    from custom_components.wac_lighting.light import WACInstallationGroupLight
+
+    east = _installation_controller(
+        "east",
+        {
+            1: {"addr": 1, "type": 2, "state": {
+                "status": True, "online": True, "level": 5000,
+                "colormode": "RGB", "red": 10, "green": 20, "blue": 30,
+            }},
+        },
+    )
+    west = _installation_controller(
+        "west",
+        {
+            2: {"addr": 2, "type": 1, "state": {
+                "status": True, "online": True, "level": 9000,
+                "colormode": "CCT", "colorTempLevel": 4,
+            }},
+        },
+    )
+    entity = WACInstallationGroupLight(
+        "front yard",
+        "Front yard",
+        [{"controller": east, "address": 1}, {"controller": west, "address": 2}],
+    )
+
+    assert entity.available is True
+    assert entity.is_on is True
+    assert entity.brightness == 179
+    assert entity.color_mode == ColorMode.RGB
+    assert entity.rgb_color == (10, 20, 30)
+    assert entity.color_temp_kelvin == 4250
+    assert set(entity.supported_color_modes) == {ColorMode.COLOR_TEMP, ColorMode.RGB}
+
+
+def test_installation_group_is_available_when_any_member_controller_is_healthy():
+    from custom_components.wac_lighting.light import WACInstallationGroupLight
+
+    east = _installation_controller(
+        "east", {1: {"addr": 1, "type": 0, "state": {"online": True, "status": False}}}
+    )
+    west = _installation_controller(
+        "west", {2: {"addr": 2, "type": 0, "state": {"online": False, "status": False}}}
+    )
+    west.coordinator.last_update_success = False
+    entity = WACInstallationGroupLight(
+        "yard", "Yard", [{"controller": east, "address": 1}, {"controller": west, "address": 2}]
+    )
+    assert entity.available is True
+    assert entity.is_on is False
+    assert entity.color_mode == ColorMode.BRIGHTNESS
+
+
+async def test_installation_group_turn_on_routes_commands_to_each_controller():
+    from custom_components.wac_lighting.light import WACInstallationGroupLight
+
+    east = _installation_controller(
+        "east", {1: {"addr": 1, "type": 0, "state": {"status": False}}}
+    )
+    west = _installation_controller(
+        "west", {2: {"addr": 2, "type": 2, "state": {"status": False}}}
+    )
+    entity = WACInstallationGroupLight(
+        "yard", "Yard", [{"controller": east, "address": 1}, {"controller": west, "address": 2}]
+    )
+
+    await entity.async_turn_on(**{ATTR_BRIGHTNESS: 128, ATTR_RGB_COLOR: (10, 20, 30)})
+
+    east.coordinator.async_control_fixture.assert_awaited_once_with(
+        1, {"status": True, "level": 5020}
+    )
+    west.coordinator.async_control_fixture.assert_awaited_once_with(
+        2, {"status": True, "level": 5020, "red": 10, "green": 20, "blue": 30, "requestedMode": 2}
+    )
+
+
+async def test_installation_group_turns_off_all_members_and_continues_after_failure():
+    from custom_components.wac_lighting.light import WACInstallationGroupLight
+    from homeassistant.exceptions import HomeAssistantError
+
+    east = _installation_controller(
+        "east", {1: {"addr": 1, "type": 0, "state": {"status": True}}}
+    )
+    west = _installation_controller(
+        "west", {2: {"addr": 0, "type": 0, "state": {"status": True}}}
+    )
+    east.coordinator.async_control_fixture.side_effect = HomeAssistantError("offline")
+    entity = WACInstallationGroupLight(
+        "yard", "Yard", [{"controller": east, "address": 1}, {"controller": west, "address": 2}]
+    )
+
+    with pytest.raises(HomeAssistantError, match="Failed to control 1 of 2"):
+        await entity.async_turn_off()
+
+    east.coordinator.async_control_fixture.assert_awaited_once_with(1, {"status": False})
+    west.coordinator.async_control_fixture.assert_awaited_once_with(2, {"status": False})
