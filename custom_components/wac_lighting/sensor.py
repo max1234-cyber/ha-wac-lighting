@@ -84,8 +84,8 @@ async def async_setup_entry(
     """Create diagnostic entities for every WAC controller."""
     coordinator: WACDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
     device_registry = dr.async_get(hass)
-    location_device = device_registry.async_get_device(
-        identifiers={(DOMAIN, f"location_{entry.data[CONF_LOCATION_ID]}")}
+    location_device = device_registry.async_get_device_by_identifier(
+        (DOMAIN, f"location_{entry.data[CONF_LOCATION_ID]}")
     )
     if location_device is None:
         return
