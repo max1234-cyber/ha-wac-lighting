@@ -1,14 +1,19 @@
 """WAC fixture light entities."""
 from __future__ import annotations
+import asyncio
+import hashlib
 import logging
 from typing import Any
 from homeassistant.components.light import ATTR_BRIGHTNESS, ATTR_COLOR_TEMP_KELVIN, ATTR_RGB_COLOR, ColorMode, LightEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import CONF_MAC, DOMAIN
 from .coordinator import WACDataUpdateCoordinator
+from .runtime import WACControllerRuntime, WACInstallationRuntime
 _LOGGER = logging.getLogger(__name__)
 TYPE_SINGLE_COLOR = 0
 TYPE_TUNABLE_WHITE = 1
@@ -25,62 +30,103 @@ DEFAULT_RGBW_MIN_KELVIN = 2700
 DEFAULT_MAX_KELVIN = 6500
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    """Create one HA light for every supported WAC light fixture."""
-    coordinator: WACDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
-    known_addresses: set[int] = set()
-    known_group_addresses: set[int] = set()
+    """Create fixture, native-group, and installation-wide group lights."""
+    installation: WACInstallationRuntime = hass.data[DOMAIN][entry.entry_id]
+    device_registry = dr.async_get(hass)
+    merged_members: dict[str, dict[str, Any]] = {}
+    merged_names: dict[str, str] = {}
 
-    def add_new_fixtures() -> None:
-        """Add entities for fixtures discovered during later refreshes."""
-        new_entities = []
-        for address, fixture in coordinator.data.items():
-            if address in known_addresses:
-                continue
-            known_addresses.add(address)
-            if fixture.get("type") not in SUPPORTED_LIGHT_TYPES:
-                _LOGGER.debug(
-                    "Skipping WAC fixture %s with non-light or unsupported type %s",
-                    address,
-                    fixture.get("type"),
-                )
-                continue
-            new_entities.append(WACFixtureLight(coordinator, entry, address, fixture))
-        if new_entities:
-            async_add_entities(new_entities)
+    for controller in installation.controllers:
+        coordinator = controller.coordinator
+        known_addresses: set[int] = set()
+        known_group_addresses: set[int] = set()
 
-        new_groups = []
-        for address, group in coordinator.groups.items():
-            if address in known_group_addresses:
-                continue
-            known_group_addresses.add(address)
-            members = [
-                member for member in group.get("fixture", [])
-                if member in coordinator.data
-                and coordinator.data[member].get("type") in SUPPORTED_LIGHT_TYPES
-            ]
-            if not members:
-                _LOGGER.debug("Skipping WAC group %s because it has no supported light fixtures", address)
-                continue
-            new_groups.append(WACGroupLight(coordinator, entry, address, group, members))
-        if new_groups:
-            async_add_entities(new_groups)
+        def add_controller_entities(controller=controller, coordinator=coordinator) -> None:
+            new_entities = []
+            for address, fixture in (coordinator.data or {}).items():
+                if address in known_addresses:
+                    continue
+                known_addresses.add(address)
+                fixture_name = str(fixture.get("name") or f"Fixture {address}")
+                fixture_identifier = f"{controller.identifier}_fixture_{address}"
+                child_kwargs = {
+                    "config_entry_id": entry.entry_id,
+                    "identifiers": {(DOMAIN, fixture_identifier)},
+                    "name": fixture_name,
+                    "parent_device_id": controller.device_id,
+                }
+                if controller.subentry_id is not None:
+                    child_kwargs["config_subentry_id"] = controller.subentry_id
+                device_registry.async_get_or_create_child(**child_kwargs)
+                if fixture.get("type") in SUPPORTED_LIGHT_TYPES:
+                    new_entities.append(
+                        WACFixtureLight(coordinator, controller, address, fixture, fixture_identifier)
+                    )
+                else:
+                    _LOGGER.debug("Skipping WAC fixture %s with unsupported type %s", address, fixture.get("type"))
 
-    add_new_fixtures()
-    entry.async_on_unload(coordinator.async_add_listener(add_new_fixtures))
+            for address, group in coordinator.groups.items():
+                if address in known_group_addresses:
+                    continue
+                known_group_addresses.add(address)
+                members = [
+                    member for member in group.get("fixture", [])
+                    if member in (coordinator.data or {})
+                    and coordinator.data[member].get("type") in SUPPORTED_LIGHT_TYPES
+                ]
+                if members:
+                    new_entities.append(WACGroupLight(coordinator, controller, address, group, members))
+                else:
+                    _LOGGER.debug("Skipping WAC group %s because it has no supported light fixtures", address)
+
+            if new_entities:
+                async_add_entities(new_entities, config_subentry_id=controller.subentry_id)
+
+        add_controller_entities()
+        entry.async_on_unload(coordinator.async_add_listener(add_controller_entities))
+
+        for group in coordinator.groups.values():
+            group_name = str(group.get("name") or f"Lighting group {group.get('addr')}")
+            key = " ".join(group_name.casefold().split())
+            merged_names.setdefault(key, group_name)
+            members = merged_members.setdefault(key, {})
+            for address in group.get("fixture", []):
+                fixture = (coordinator.data or {}).get(address)
+                if fixture and fixture.get("type") in SUPPORTED_LIGHT_TYPES:
+                    members[(controller.identifier, int(address))] = {
+                        "controller": controller,
+                        "address": int(address),
+                    }
+
+    merged_entities = []
+    for key, members in merged_members.items():
+        if not members:
+            continue
+        merged_entities.append(
+            WACInstallationGroupLight(
+                key=key,
+                name=merged_names[key],
+                members=list(members.values()),
+            )
+        )
+    if merged_entities:
+        # Cross-controller groups belong to the installation, not one controller
+        # subentry, because a single entity spans multiple physical devices.
+        async_add_entities(merged_entities)
+
 
 class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
     """A WAC light fixture exposed as a Home Assistant light."""
     _attr_has_entity_name = True
     _attr_name = None
 
-    def __init__(self, coordinator: WACDataUpdateCoordinator, entry: ConfigEntry, address: int, fixture: dict[str, Any]) -> None:
+    def __init__(self, coordinator: WACDataUpdateCoordinator, controller: WACControllerRuntime, address: int, fixture: dict[str, Any], fixture_identifier: str) -> None:
         super().__init__(coordinator)
         self._address = address
         self._fixture_type = int(fixture["type"])
         self._fixture_name = str(fixture.get("name") or f"Fixture {address}")
-        device_identifier = entry.data.get(CONF_MAC) or f"manual-{entry.data['host'].casefold()}-{entry.data['port']}"
-        self._attr_unique_id = f"{device_identifier}_{address}"
-        self._attr_device_info = {"identifiers": {(DOMAIN, device_identifier)}, "name": entry.title, "manufacturer": "WAC Lighting", "model": "ColorScaping Transformer"}
+        self._attr_unique_id = f"{controller.identifier}_fixture_{address}"
+        self._attr_device_info = {"identifiers": {(DOMAIN, fixture_identifier)}}
         detail = fixture.get("detail") or {}
         reported_min = self._valid_kelvin(detail.get("minColorTemp"))
         reported_max = self._valid_kelvin(detail.get("maxColorTemp"))
@@ -215,6 +261,160 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         await self._async_control({"status": False})
 
 
+class WACInstallationGroupLight(LightEntity):
+    """A name-matched group merged across every controller in the installation."""
+
+    _attr_has_entity_name = True
+    _attr_name = None
+    _attr_icon = "mdi:lightbulb-group"
+
+    def __init__(self, key: str, name: str, members: list[dict[str, Any]]) -> None:
+        self._key = key
+        self._group_name = name
+        self._members = members
+        digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
+        self._attr_unique_id = f"installation_group_{digest}"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, f"installation_group_{digest}")},
+            "name": name,
+            "manufacturer": "WAC Lighting",
+            "model": "ColorScaping group",
+        }
+        types = {
+            (item["controller"].coordinator.data or {}).get(item["address"], {}).get("type")
+            for item in members
+        }
+        modes = set()
+        if types & (TUNABLE_WHITE_TYPES | {TYPE_RGBW}):
+            modes.add(ColorMode.COLOR_TEMP)
+        if TYPE_RGBW in types:
+            modes.add(ColorMode.RGB)
+        if not modes:
+            modes.add(ColorMode.BRIGHTNESS)
+        self._attr_supported_color_modes = modes
+
+    async def async_added_to_hass(self) -> None:
+        """Listen to each member controller's independent coordinator."""
+        await super().async_added_to_hass()
+        for controller in {item["controller"].identifier: item["controller"] for item in self._members}.values():
+            self.async_on_remove(controller.coordinator.async_add_listener(self._handle_coordinator_update))
+
+    @property
+    def name(self) -> str:
+        return self._group_name
+
+    @property
+    def _fixtures(self) -> list[tuple[WACControllerRuntime, int, dict[str, Any]]]:
+        result = []
+        for item in self._members:
+            controller = item["controller"]
+            fixture = (controller.coordinator.data or {}).get(item["address"])
+            if fixture:
+                result.append((controller, item["address"], fixture))
+        return result
+
+    @property
+    def available(self) -> bool:
+        return any(controller.coordinator.last_update_success and (fixture.get("state") or {}).get("online", True) is not False for controller, _, fixture in self._fixtures)
+
+    @property
+    def is_on(self) -> bool:
+        return any((fixture.get("state") or {}).get("status") is True for _, _, fixture in self._fixtures)
+
+    @property
+    def brightness(self) -> int | None:
+        levels = []
+        for _, _, fixture in self._fixtures:
+            level = (fixture.get("state") or {}).get("level")
+            if level is not None:
+                levels.append(max(0, min(10000, int(level))))
+        return round(sum(levels) / len(levels) * 255 / 10000) if levels else None
+
+    @property
+    def color_mode(self) -> ColorMode | None:
+        if not self.is_on:
+            return None
+        states = [(fixture.get("state") or {}) for _, _, fixture in self._fixtures if (fixture.get("state") or {}).get("status")]
+        modes = {str(state.get("colormode", "")).upper() for state in states}
+        if "RGB" in modes and ColorMode.RGB in self._attr_supported_color_modes:
+            return ColorMode.RGB
+        if "CCT" in modes and ColorMode.COLOR_TEMP in self._attr_supported_color_modes:
+            return ColorMode.COLOR_TEMP
+        if ColorMode.COLOR_TEMP in self._attr_supported_color_modes:
+            return ColorMode.COLOR_TEMP
+        if ColorMode.RGB in self._attr_supported_color_modes:
+            return ColorMode.RGB
+        return ColorMode.BRIGHTNESS
+
+    @property
+    def rgb_color(self) -> tuple[int, int, int] | None:
+        colors = []
+        for _, _, fixture in self._fixtures:
+            state = fixture.get("state") or {}
+            if fixture.get("type") == TYPE_RGBW and state.get("status") and str(state.get("colormode", "")).upper() == "RGB":
+                try:
+                    colors.append(tuple(max(0, min(255, int(state[key]))) for key in ("red", "green", "blue")))
+                except (KeyError, TypeError, ValueError):
+                    continue
+        return tuple(round(sum(color[i] for color in colors) / len(colors)) for i in range(3)) if colors else None
+
+    @property
+    def color_temp_kelvin(self) -> int | None:
+        values = []
+        for _, _, fixture in self._fixtures:
+            state = fixture.get("state") or {}
+            if not state.get("status") or str(state.get("colormode", "")).upper() != "CCT":
+                continue
+            value = WACFixtureLight._valid_kelvin(state.get("mixColorTemp"))
+            if value is not None:
+                values.append(value)
+            elif fixture.get("type") in TUNABLE_WHITE_TYPES and state.get("colorTempLevel") is not None:
+                minimum, maximum = WACGroupLight._fixture_kelvin_range(fixture)
+                try:
+                    step = max(1, min(7, int(state["colorTempLevel"])))
+                    values.append(round(minimum + (step - 1) * (maximum - minimum) / 6))
+                except (TypeError, ValueError):
+                    pass
+        return round(sum(values) / len(values)) if values else None
+
+    async def _async_apply(self, state_builder) -> None:
+        """Apply one fixture-specific command to all group members."""
+        commands = []
+        for controller, address, fixture in self._fixtures:
+            state = state_builder(fixture)
+            if state:
+                commands.append(controller.coordinator.async_control_fixture(address, state))
+        if not commands:
+            return
+        results = await asyncio.gather(*commands, return_exceptions=True)
+        errors = [result for result in results if isinstance(result, Exception)]
+        if errors:
+            raise HomeAssistantError(f"Failed to control {len(errors)} of {len(commands)} WAC group members: {errors[0]}")
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        def build_state(fixture: dict[str, Any]) -> dict[str, Any]:
+            fixture_type = fixture.get("type")
+            state: dict[str, Any] = {"status": True}
+            if ATTR_BRIGHTNESS in kwargs:
+                state["level"] = round(kwargs[ATTR_BRIGHTNESS] * 10000 / 255)
+            if ATTR_RGB_COLOR in kwargs and fixture_type == TYPE_RGBW:
+                red, green, blue = kwargs[ATTR_RGB_COLOR]
+                state.update({"red": red, "green": green, "blue": blue, "requestedMode": 2})
+            if ATTR_COLOR_TEMP_KELVIN in kwargs:
+                kelvin = kwargs[ATTR_COLOR_TEMP_KELVIN]
+                if fixture_type in TUNABLE_WHITE_TYPES:
+                    minimum, maximum = WACGroupLight._fixture_kelvin_range(fixture)
+                    step = round(1 + 6 * (kelvin - minimum) / (maximum - minimum))
+                    state["colorTempLevel"] = max(1, min(7, step))
+                elif fixture_type == TYPE_RGBW:
+                    state.update({"red": 255, "green": 255, "blue": 255, "mixColorTemp": kelvin, "requestedMode": 1})
+            return state
+        await self._async_apply(build_state)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._async_apply(lambda fixture: {"status": False})
+
+
 class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
     """A WAC lighting group controlled through the transformer's group API."""
 
@@ -225,7 +425,7 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
     def __init__(
         self,
         coordinator: WACDataUpdateCoordinator,
-        entry: ConfigEntry,
+        controller: WACControllerRuntime,
         address: int,
         group: dict[str, Any],
         members: list[int],
@@ -234,10 +434,9 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         self._address = address
         self._group_name = str(group.get("name") or f"Lighting group {address}")
         self._members = members
-        device_identifier = entry.data.get(CONF_MAC) or f"manual-{entry.data['host'].casefold()}-{entry.data['port']}"
-        self._attr_unique_id = f"{device_identifier}_group_{address}"
+        self._attr_unique_id = f"{controller.identifier}_group_{address}"
         self._attr_device_info = {
-            "identifiers": {(DOMAIN, device_identifier)},
+            "identifiers": {(DOMAIN, controller.identifier)},
         }
 
         member_fixtures = [
