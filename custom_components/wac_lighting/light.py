@@ -180,10 +180,6 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         return kelvin if 1000 <= kelvin <= 20000 else None
 
     @property
-    def name(self) -> str:
-        return self._fixture_name
-
-    @property
     def _fixture(self) -> dict[str, Any]:
         return (self.coordinator.data or {}).get(self._address, {})
 
