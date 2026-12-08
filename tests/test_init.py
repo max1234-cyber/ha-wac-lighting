@@ -1,6 +1,7 @@
 """Installation setup and independent-controller tests."""
 from __future__ import annotations
 
+from aiohttp import ClientError
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -120,7 +121,7 @@ async def test_offline_controller_does_not_prevent_installation_setup(
 ):
     entry = _entry()
     entry.add_to_hass(hass)
-    aioclient_mock.post("http://10.1.8.64:80/fixture", exc=OSError("offline"))
+    aioclient_mock.post("http://10.1.8.64:80/fixture", exc=ClientError("offline"))
     aioclient_mock.post("http://10.1.8.64:80/group", exc=OSError("offline"))
     aioclient_mock.post("http://10.1.8.64:80/device", exc=OSError("offline"))
 
