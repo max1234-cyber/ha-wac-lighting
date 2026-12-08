@@ -1,6 +1,7 @@
 """Tests for the WAC REST API client and data coordinator."""
 from __future__ import annotations
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 from datetime import timedelta
@@ -218,6 +219,45 @@ async def test_control_rejects_missing_resulting_state(hass):
     coordinator.api.read_fixture = AsyncMock(return_value={"addr": 4})
     with pytest.raises(HomeAssistantError, match="did not return state"):
         await coordinator.async_control_fixture(4, {"status": True})
+
+
+
+async def test_coordinator_serializes_control_commands_on_one_controller(hass):
+    coordinator = WACDataUpdateCoordinator(hass, "host", 80)
+    first_started = asyncio.Event()
+    release_first = asyncio.Event()
+    calls = []
+
+    async def control_fixture(address, state):
+        calls.append(("start", address))
+        if address == 1:
+            first_started.set()
+            await release_first.wait()
+        calls.append(("end", address))
+        return {"result": 0, "state": state}
+
+    coordinator.api.control_fixture = control_fixture
+
+    first = asyncio.create_task(
+        coordinator.async_control_fixture(1, {"status": True})
+    )
+    await first_started.wait()
+    second = asyncio.create_task(
+        coordinator.async_control_fixture(2, {"status": True})
+    )
+    await asyncio.sleep(0)
+
+    assert calls == [("start", 1)]
+
+    release_first.set()
+    await asyncio.gather(first, second)
+
+    assert calls == [
+        ("start", 1),
+        ("end", 1),
+        ("start", 2),
+        ("end", 2),
+    ]
 
 
 async def test_coordinator_serializes_inventory_requests_on_one_controller(hass):
