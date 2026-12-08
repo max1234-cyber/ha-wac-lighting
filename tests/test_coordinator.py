@@ -5,10 +5,10 @@ import asyncio
 from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
 from aiohttp import ClientError
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import UpdateFailed
-import pytest
 
 from custom_components.wac_lighting.coordinator import WACApi, WACDataUpdateCoordinator
 
