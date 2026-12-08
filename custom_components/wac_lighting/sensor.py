@@ -128,7 +128,7 @@ class WACFixtureDiagnosticSensor(
 ):
     """Summarize the reachability and hardware details of one fixture."""
 
-    _attr_entity_category = "diagnostic"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_has_entity_name = True
     _attr_name = "Diagnostics"
 
