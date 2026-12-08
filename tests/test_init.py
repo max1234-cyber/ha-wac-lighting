@@ -104,9 +104,8 @@ async def test_setup_entry_creates_controller_fixture_and_group_entities(
     assert controller.model == "ColorScaping Transformer"
 
     fixture_identifier = (DOMAIN, f"{MAC}_fixture_1")
-    fixture = next(
-        (device for device in registry.devices.values() if fixture_identifier in device.identifiers),
-        None,
+    fixture = registry.async_get_child_device_by_identifier(
+        fixture_identifier, entry.entry_id
     )
     assert fixture is not None
     assert fixture.name == "Path lights"
@@ -122,7 +121,7 @@ async def test_offline_controller_does_not_prevent_installation_setup(
     entry = _entry()
     entry.add_to_hass(hass)
     aioclient_mock.post("http://10.1.8.64:80/fixture", exc=ClientError("offline"))
-    aioclient_mock.post("http://10.1.8.64:80/group", exc=OSError("offline"))
+    aioclient_mock.post("http://10.1.8.64:80/group", exc=ClientError("offline"))
     aioclient_mock.post("http://10.1.8.64:80/device", exc=OSError("offline"))
 
     assert await hass.config_entries.async_setup(entry.entry_id)
