@@ -2,52 +2,36 @@
   "result": 0,
   "fixture": [
     {
-      "addr": 1001,
-      "name": "Dimmable sample",
+      "addr": 4101,
+      "name": "Pathway dimmer",
       "type": 0,
       "state": {
         "status": true,
-        "online": true,
-        "level": 5500,
-        "colormode": "DIM"
-      },
-      "tune": {},
-      "detail": {}
-    },
-    {
-      "addr": 1002,
-      "name": "RGBW sample",
-      "type": 2,
-      "state": {
-        "status": true,
-        "online": true,
-        "level": 5000,
-        "colormode": "RGB",
-        "red": 255,
-        "green": 0,
-        "blue": 0
-      },
-      "tune": {},
-      "detail": {
-        "minColorTemp": 2700,
-        "maxColorTemp": 6500
+        "level": 6400
       }
     },
     {
-      "addr": 1003,
-      "name": "Tunable white sample",
+      "addr": 4102,
+      "name": "Accent RGBW",
+      "type": 2,
+      "state": {
+        "status": true,
+        "level": 5200,
+        "colormode": "RGB",
+        "red": 180,
+        "green": 35,
+        "blue": 210
+      }
+    },
+    {
+      "addr": 4103,
+      "name": "Warm white",
       "type": 1,
       "state": {
         "status": false,
-        "online": true,
         "level": 0,
         "colormode": "CCT",
-        "colorTempLevel": 4
-      },
-      "tune": {},
-      "detail": {
-        "minColorTemp": 2000,
-        "maxColorTemp": 6500
+        "colorTempLevel": 5
       }
     }
   ]
