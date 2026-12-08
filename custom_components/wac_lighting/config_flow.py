@@ -70,6 +70,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._location_id = ""
         self._location_name = ""
         self._controller_name = ""
+        self._discovery_name = ""
 
     async def _prepare_controller(
         self, host: str, port: int, advertised_mac: str = "",
@@ -229,7 +230,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
         if error:
             return self.async_abort(reason=error)
-        self.context["title_placeholders"] = {"discovery_name": advertised_name}
+        self._discovery_name = advertised_name
         return await self.async_step_confirm()
 
     async def async_step_confirm(
@@ -264,9 +265,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             description_placeholders={
                 "controller_name": self._controller_name,
                 "location_name": self._location_name,
-                "discovery_name": self.context.get("title_placeholders", {}).get(
-                    "discovery_name", self._controller_name
-                ),
+                "discovery_name": self._discovery_name,
             },
         )
 
