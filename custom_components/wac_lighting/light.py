@@ -45,6 +45,23 @@ DEFAULT_RGBW_MIN_KELVIN = 2700
 DEFAULT_MAX_KELVIN = 6500
 
 
+def _state_color_mode(state: dict[str, Any]) -> str | None:
+    """Resolve color mode, including partial states returned by automation actions."""
+    reported = str(state.get("colormode", "")).upper()
+    if reported in {"RGB", "CCT"}:
+        return reported
+    requested = str(state.get("requestedMode", ""))
+    if requested == "2":
+        return "RGB"
+    if requested == "1":
+        return "CCT"
+    if state.get("mixColorTemp") is not None or state.get("colorTempLevel") is not None:
+        return "CCT"
+    if all(state.get(key) is not None for key in ("red", "green", "blue")):
+        return "RGB"
+    return None
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -294,7 +311,7 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
     def color_mode(self) -> ColorMode | None:
         if not self.is_on:
             return None
-        current = str(self._state.get("colormode", "")).upper()
+        current = _state_color_mode(self._state)
         if current == "RGB" and ColorMode.RGB in self._attr_supported_color_modes:
             return ColorMode.RGB
         if current == "CCT" and ColorMode.COLOR_TEMP in self._attr_supported_color_modes:
@@ -480,7 +497,7 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
     def color_mode(self) -> ColorMode | None:
         if not self.is_on:
             return None
-        current_modes = {str(state.get("colormode", "")).upper() for state in self._member_states}
+        current_modes = {_state_color_mode(state) for state in self._member_states}
         if "RGB" in current_modes and ColorMode.RGB in self._attr_supported_color_modes:
             return ColorMode.RGB
         if "CCT" in current_modes and ColorMode.COLOR_TEMP in self._attr_supported_color_modes:
@@ -498,7 +515,7 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
             if fixture.get("type") != TYPE_RGBW:
                 continue
             state = fixture.get("state") or {}
-            if not state.get("status") or str(state.get("colormode", "")).upper() != "RGB":
+            if not state.get("status") or _state_color_mode(state) != "RGB":
                 continue
             try:
                 colors.append(tuple(int(state[key]) for key in ("red", "green", "blue")))
@@ -516,7 +533,7 @@ class WACGroupLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
             if fixture_type not in TUNABLE_WHITE_TYPES | {TYPE_RGBW}:
                 continue
             state = fixture.get("state") or {}
-            if not state.get("status") or str(state.get("colormode", "")).upper() != "CCT":
+            if not state.get("status") or _state_color_mode(state) != "CCT":
                 continue
             reported = WACFixtureLight._valid_kelvin(state.get("mixColorTemp"))
             if reported is not None:
