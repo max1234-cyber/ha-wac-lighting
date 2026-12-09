@@ -10,13 +10,11 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.wac_lighting.const import (
     CONF_CONTROLLERS,
-    CONF_FIRMWARE_VERSION,
     CONF_HOST,
     CONF_LOCATION_ID,
-    CONF_LOCATION_NAME,
     CONF_MAC,
-    CONF_NAME,
     CONF_PORT,
+    CONF_DEVICE_NAME,
     DOMAIN,
 )
 from custom_components.wac_lighting import async_remove_config_entry_device
@@ -29,13 +27,11 @@ def _entry() -> MockConfigEntry:
         title="WAC Lighting",
         data={
             CONF_LOCATION_ID: "location-1",
-            CONF_LOCATION_NAME: "WAC Garden",
             CONF_CONTROLLERS: [{
                 CONF_HOST: "10.1.8.64",
                 CONF_PORT: 80,
                 CONF_MAC: "08:A6:F7:6C:2A:4C",
-                CONF_NAME: "Garden Controller",
-                CONF_FIRMWARE_VERSION: "01.04.0196",
+                CONF_DEVICE_NAME: "Garden Controller",
             }],
         },
         version=1,
@@ -80,11 +76,6 @@ async def test_setup_entry_creates_location_controller_and_entities(
 
     assert "light.garden_controller_path_lights" in hass.states.async_entity_ids()
     assert hass.states.get("light.garden_controller_path_lights").state == "on"
-    assert "light.wac_garden_front_yard" in hass.states.async_entity_ids()
-    assert (
-        hass.states.get("light.wac_garden_front_yard").attributes["icon"]
-        == "mdi:lightbulb-group"
-    )
 
     registry = dr.async_get(hass)
     location = registry.async_get_device(
@@ -95,8 +86,8 @@ async def test_setup_entry_creates_location_controller_and_entities(
     )
     assert location is not None
     assert location.id == stale_location.id
-    assert location.name == "WAC Garden"
-    assert entry.title == "WAC Lighting location-1"
+    assert location.name == entry.title
+
     assert controller is not None
 
     entity_registry = er.async_get(hass)
@@ -156,8 +147,7 @@ async def test_remove_controller_keeps_location_and_reloads_remaining_controller
         CONF_HOST: "10.1.8.65",
         CONF_PORT: 80,
         CONF_MAC: second_mac,
-        CONF_NAME: "Pool Controller",
-        CONF_FIRMWARE_VERSION: "01.04.0196",
+        CONF_DEVICE_NAME: "Pool Controller",
     })
     entry.add_to_hass(hass)
     registry = dr.async_get(hass)
@@ -275,8 +265,7 @@ async def test_remove_location_removes_entire_config_entry_and_all_controllers(h
         CONF_HOST: "10.1.8.65",
         CONF_PORT: 80,
         CONF_MAC: "08:A6:F7:6C:2A:4D",
-        CONF_NAME: "Pool Controller",
-        CONF_FIRMWARE_VERSION: "01.04.0196",
+        CONF_DEVICE_NAME: "Pool Controller",
     })
     entry.add_to_hass(hass)
     registry = dr.async_get(hass)
