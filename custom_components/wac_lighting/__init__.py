@@ -44,11 +44,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     location_identifier = (DOMAIN, f"location_{location_id}")
     location_name = entry.data.get(CONF_LOCATION_NAME) or entry.title
 
-    # The config entry represents the integration instance, not the location.
-    # Normalize older entries too; the location device carries the user-facing
-    # location name.
-    if entry.title != "WAC Lighting":
-        hass.config_entries.async_update_entry(entry, title="WAC Lighting")
+    # Keep the config entry uniquely identifiable by immutable WAC location
+    # ID. The location device carries the editable, user-facing location name.
+    entry_title = f"WAC Lighting {location_id}"
+    if entry.title != entry_title:
+        hass.config_entries.async_update_entry(entry, title=entry_title)
 
     location_device = device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
