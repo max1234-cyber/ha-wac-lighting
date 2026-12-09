@@ -78,8 +78,8 @@ async def test_setup_entry_creates_location_controller_and_entities(
         assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert "light.wac_garden_path_lights" in hass.states.async_entity_ids()
-    assert hass.states.get("light.wac_garden_path_lights").state == "on"
+    assert "light.garden_controller_path_lights" in hass.states.async_entity_ids()
+    assert hass.states.get("light.garden_controller_path_lights").state == "on"
     assert "light.wac_garden_front_yard" in hass.states.async_entity_ids()
     assert (
         hass.states.get("light.wac_garden_front_yard").attributes["icon"]
@@ -100,7 +100,7 @@ async def test_setup_entry_creates_location_controller_and_entities(
     assert controller is not None
 
     entity_registry = er.async_get(hass)
-    fixture_registry_entry = entity_registry.async_get("light.wac_garden_path_lights")
+    fixture_registry_entry = entity_registry.async_get("light.garden_controller_path_lights")
     group_registry_entry = entity_registry.async_get("light.wac_garden_front_yard")
     assert fixture_registry_entry is not None
     assert fixture_registry_entry.device_id == controller.id
