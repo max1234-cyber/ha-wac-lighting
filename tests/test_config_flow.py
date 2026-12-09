@@ -134,7 +134,7 @@ async def test_confirm_creates_one_location_entry(hass):
     ):
         result = await flow.async_step_confirm({"location_name": "Main Residence"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "WAC Lighting"
+    assert result["title"] == "WAC Lighting loc-1"
     assert result["data"][CONF_LOCATION_ID] == "loc-1"
     assert result["data"][CONF_LOCATION_NAME] == "Main Residence"
     assert len(result["data"][CONF_CONTROLLERS]) == 1
@@ -191,7 +191,7 @@ async def test_manual_flow_queries_and_adds_controller(hass):
                 "location_name": "West Residence",
             })
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "WAC Lighting"
+    assert result["title"] == "WAC Lighting loc-2"
     assert result["data"][CONF_LOCATION_ID] == "loc-2"
     assert result["data"][CONF_LOCATION_NAME] == "West Residence"
 
