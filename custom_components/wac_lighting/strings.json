@@ -25,7 +25,7 @@
         "title": "Add WAC controller"
       },
       "confirm": {
-        "description": "Discovered **{discovery_name}**.",
+        "description": "Discovered **{discovery_name}**.{location_context}",
         "data": {
           "controller_name": "Controller display name",
           "location_name": "Location name"
