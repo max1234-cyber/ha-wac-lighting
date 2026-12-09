@@ -7,8 +7,8 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant import config_entries
-from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_USER
+from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -38,7 +38,9 @@ def _normalise_mac(value: Any) -> str | None:
     ).upper()
 
 
-def _normalise_controller_data(controllers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _normalise_controller_data(
+    controllers: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
     """Return controller records with canonical MAC addresses."""
     return [
         {**controller, "mac": normalized}
@@ -78,7 +80,10 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 else:
                     # Manual setup is allowed to recover an ignored discovery.
                     ignored_entry = await self.async_set_unique_id(mac)
-                    if ignored_entry is not None and ignored_entry.source == SOURCE_IGNORE:
+                    if (
+                        ignored_entry is not None
+                        and ignored_entry.source == SOURCE_IGNORE
+                    ):
                         await self.hass.config_entries.async_remove(
                             ignored_entry.entry_id
                         )
