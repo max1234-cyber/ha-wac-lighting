@@ -138,6 +138,58 @@ async def test_communication_counter_sensors_read_device_query_fields(hass):
     assert receives.extra_state_attributes["api_field"] == "TotalReceiveTimes"
 
 
+
+async def test_diagnostics_map_fields_from_actual_nested_device_response(hass):
+    coordinator, entry, controller = _coordinator(hass)
+    mac = controller[CONF_MAC]
+    coordinator.controller_info[mac] = {
+        "deviceName": "East Controller",
+        "systemType": "colorscaping",
+        "builtFor": "strutHw",
+        "iotmVer": "01.04.0196",
+        "restVer": "2.00",
+        "scmVer": "07.73",
+        "systemSpecificParams": {
+            "accessoryType": 255,
+            "panelVer": "05.23",
+            "plcInfo": {
+                "plcVer": "02.04",
+                "plcDateInfo": "2023-12-28",
+                "plcRPP": "00.02.",
+                "plcExtVer": "N01.04.78-L01.01",
+                "plcChipType": "unknown(2)",
+            },
+        },
+        "nwkState": {
+            "provisioned": True,
+            "commissioned": True,
+            "rssi": -63,
+            "ssid": "example-network",
+            "ipAddr": "192.0.2.10",
+        },
+    }
+
+    sensors = {
+        field: WACControllerMetadataSensor(
+            coordinator, entry, controller, "location-device", field
+        )
+        for field in (
+            "signal_strength", "firmware_version", "protocol_version",
+            "hardware_version", "model",
+        )
+    }
+
+    assert sensors["signal_strength"].native_value == -63
+    assert sensors["signal_strength"].extra_state_attributes["api_field"] == "nwkState.rssi"
+    assert sensors["firmware_version"].native_value == "01.04.0196"
+    assert sensors["firmware_version"].extra_state_attributes["api_field"] == "iotmVer"
+    assert sensors["protocol_version"].native_value == "2.00"
+    assert sensors["protocol_version"].extra_state_attributes["api_field"] == "restVer"
+    assert sensors["hardware_version"].native_value == "strutHw"
+    assert sensors["hardware_version"].extra_state_attributes["api_field"] == "builtFor"
+    assert sensors["model"].native_value == "colorscaping"
+    assert sensors["model"].extra_state_attributes["api_field"] == "systemType"
+
 async def test_api_counter_sensors_expose_runtime_request_counts(hass):
     coordinator, entry, controller = _coordinator(hass)
     api = coordinator.apis[controller[CONF_MAC]]
