@@ -115,12 +115,21 @@ async def async_remove_config_entry_device(
     entry: ConfigEntry,
     device_entry: dr.DeviceEntry,
 ) -> bool:
-    """Remove a controller child device and its configuration.
+    """Remove a location and all controllers, or remove one controller.
 
-    The location device itself is not removable through this callback. Removing
-    the final controller removes the whole config entry and therefore the
-    now-empty location.
+    Removing the location device removes its entire config entry, including
+    every controller and all location-wide entities. Removing a controller
+    child device only removes that controller and its fixture entities.
     """
+    is_location_device = any(
+        domain == DOMAIN
+        and identifier == f"location_{entry.data[CONF_LOCATION_ID]}"
+        for domain, identifier in device_entry.identifiers
+    )
+    if is_location_device:
+        await hass.config_entries.async_remove(entry.entry_id)
+        return True
+
     controller_mac = next(
         (
             identifier.removeprefix("controller_")
