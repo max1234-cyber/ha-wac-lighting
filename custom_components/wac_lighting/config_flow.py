@@ -8,6 +8,7 @@ from typing import Any
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_USER
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -37,16 +38,13 @@ def _normalise_mac(value: Any) -> str | None:
     ).upper()
 
 
-def _mac_suffix_from_zeroconf_name(name: str) -> str | None:
-    """Extract the final three MAC octets from a WAC mDNS instance name."""
-    instance_name = name.split(".", 1)[0]
-    match = re.search(
-        r"(?:^|_)([0-9A-Fa-f]{2})_([0-9A-Fa-f]{2})_([0-9A-Fa-f]{2})$",
-        instance_name,
-    )
-    if match is None:
-        return None
-    return "".join(part.upper() for part in match.groups())
+def _normalise_controller_data(controllers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return controller records with canonical MAC addresses."""
+    return [
+        {**controller, "mac": normalized}
+        for controller in controllers
+        if (normalized := _normalise_mac(controller.get("mac"))) is not None
+    ]
 
 
 class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -78,6 +76,13 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 elif mac is None:
                     errors["base"] = "invalid_mac"
                 else:
+                    # Manual setup is allowed to recover an ignored discovery.
+                    ignored_entry = await self.async_set_unique_id(mac)
+                    if ignored_entry is not None and ignored_entry.source == SOURCE_IGNORE:
+                        await self.hass.config_entries.async_remove(
+                            ignored_entry.entry_id
+                        )
+                    self._abort_if_unique_id_configured()
                     return await self._async_add_controller(
                         location_id, mac, host, port, info
                     )
@@ -95,15 +100,17 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, discovery_info: ZeroconfServiceInfo
     ) -> config_entries.ConfigFlowResult:
         """Prepare a meaningful confirmation for a discovered controller."""
-        # The mDNS instance name includes the controller's final three MAC
-        # octets (WAC_CS_XX_XX_XX). Suppress rediscovery before making an
-        # HTTP request to a controller that is already configured.
-        discovered_mac_suffix = _mac_suffix_from_zeroconf_name(
-            discovery_info.name
-        )
-        if discovered_mac_suffix and any(
-            (stored_mac := _normalise_mac(controller.get("mac")))
-            and stored_mac.replace(":", "").endswith(discovered_mac_suffix)
+        mac = _normalise_mac(discovery_info.properties.get("MAC"))
+        if mac is None:
+            return self.async_abort(reason="invalid_mac")
+
+        # Use controller identity so Home Assistant handles ignored discoveries
+        # and deduplicates concurrent discovery flows.
+        await self.async_set_unique_id(mac)
+        self._abort_if_unique_id_configured()
+
+        if any(
+            _normalise_mac(controller.get("mac")) == mac
             for entry in self._async_current_entries()
             for controller in entry.data.get(CONF_CONTROLLERS, [])
         ):
@@ -121,18 +128,22 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="cannot_connect")
 
         location_id = str(info.get("locationId") or "").strip()
-        mac = _normalise_mac(info.get("staMac"))
+        api_mac = _normalise_mac(info.get("staMac"))
         if not location_id:
             return self.async_abort(reason="missing_location_id")
-        if mac is None:
+        if api_mac is None:
             return self.async_abort(reason="invalid_mac")
+        if api_mac != mac:
+            _LOGGER.warning(
+                "Discovered WAC controller at %s:%s advertised MAC %s but "
+                "/device returned %s", host, port, mac, api_mac,
+            )
+            return self.async_abort(reason="mac_mismatch")
 
         device_name = str(info.get("deviceName") or "").strip()
         if not device_name:
             device_name = f"WAC Controller {mac[-5:].replace(':', '')}"
 
-        # If this location already exists, use its user-assigned device name
-        # in the confirmation text; otherwise use the controller's location ID.
         location_name = location_id
         location_device = dr.async_get(self.hass).async_get_device(
             {(DOMAIN, f"location_{location_id}")}
@@ -145,7 +156,6 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
 
         self.async_update_title_placeholders({"name": device_name})
-
         self._discovery = {
             CONF_HOST: host,
             CONF_PORT: port,
@@ -213,8 +223,9 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         for entry in self._async_current_entries():
             controllers = entry.data.get(CONF_CONTROLLERS, [])
+            normalized_controllers = _normalise_controller_data(controllers)
             existing = next(
-                (item for item in controllers if item.get("mac") == mac),
+                (item for item in normalized_controllers if item["mac"] == mac),
                 None,
             )
             if existing is not None:
@@ -223,8 +234,8 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         reason="controller_already_configured"
                     )
                 updated = [
-                    {**item, **controller} if item.get("mac") == mac else item
-                    for item in controllers
+                    {**item, **controller} if item["mac"] == mac else item
+                    for item in normalized_controllers
                 ]
                 self.hass.config_entries.async_update_entry(
                     entry,
@@ -239,7 +250,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     entry,
                     data={
                         **entry.data,
-                        CONF_CONTROLLERS: [*controllers, controller],
+                        CONF_CONTROLLERS: [*normalized_controllers, controller],
                     },
                     title=entry.title,
                 )
@@ -248,8 +259,14 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         # The location ID becomes the permanent config-entry identity only
         # after the user has confirmed the discovered controller.
-        await self.async_set_unique_id(location_id)
-        self._abort_if_unique_id_configured()
+        existing_entry = await self.async_set_unique_id(location_id)
+        if existing_entry is not None and existing_entry.source == SOURCE_IGNORE:
+            if self.source == SOURCE_USER:
+                await self.hass.config_entries.async_remove(existing_entry.entry_id)
+            else:
+                self._abort_if_unique_id_configured()
+        else:
+            self._abort_if_unique_id_configured()
         return self.async_create_entry(
             title=location_id,
             data={
