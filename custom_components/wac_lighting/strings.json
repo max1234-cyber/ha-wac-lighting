@@ -15,6 +15,10 @@
       "missing_location_id": "The controller response did not contain a locationId."
     },
     "step": {
+      "confirm": {
+        "description": "A WAC Lighting controller was discovered on your network. Confirm to query its identity and continue setup.",
+        "title": "Discovered WAC controller"
+      },
       "user": {
         "description": "Enter the controller's IP address or hostname. Its location ID and hardware identity are read automatically from the controller.",
         "data": {
