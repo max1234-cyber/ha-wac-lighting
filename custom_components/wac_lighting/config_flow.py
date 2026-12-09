@@ -9,6 +9,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
@@ -78,6 +79,36 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             }),
             errors=errors,
         )
+
+    async def async_step_zeroconf(
+        self, discovery_info: ZeroconfServiceInfo
+    ) -> config_entries.ConfigFlowResult:
+        """Handle Zeroconf discovery when it is enabled in the manifest.
+
+        This step is intentionally retained for testing and future use.
+        Automatic discovery remains disabled while the manifest omits the
+        zeroconf service declaration.
+        """
+        host = str(discovery_info.ip_address)
+        port = discovery_info.port or DEFAULT_PORT
+        api = WACApi(async_get_clientsession(self.hass), host, port)
+        try:
+            info = await api.read_device_info()
+        except HomeAssistantError as err:
+            _LOGGER.warning(
+                "Could not query discovered WAC controller at %s:%s: %s",
+                host, port, err,
+            )
+            return self.async_abort(reason="cannot_connect")
+
+        location_id = str(info.get("locationId") or "").strip()
+        mac = _normalise_mac(info.get("staMac"))
+        if not location_id:
+            return self.async_abort(reason="missing_location_id")
+        if mac is None:
+            return self.async_abort(reason="invalid_mac")
+
+        return await self._async_add_controller(location_id, mac, host, port)
 
     async def _async_add_controller(
         self, location_id: str, mac: str, host: str, port: int
