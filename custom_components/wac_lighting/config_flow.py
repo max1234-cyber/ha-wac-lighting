@@ -144,7 +144,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 or location_id
             )
 
-        self.context["title_placeholders"] = {"name": device_name}
+        self.async_update_title_placeholders({"name": device_name})
 
         self._discovery = {
             CONF_HOST: host,
