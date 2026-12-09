@@ -2,6 +2,8 @@
 
 Before changing this integration, read this file in full. Treat the established design decisions and user requirements below as project requirements, not suggestions. Do not silently reverse them during refactors. If a requested change appears to conflict with them, explain the conflict and ask before changing the architecture.
 
+When working in a Home Assistant or Open Home Foundation repository, also follow the [Home Assistant AI policy](https://contributors.home-assistant.io/start/ai-policy/). The policy is maintained externally; refer to the current version rather than copying it into this repository.
+
 ## Working rules
 
 - Work in this repository and make requested code changes directly when authorized.
