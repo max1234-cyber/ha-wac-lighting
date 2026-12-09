@@ -233,6 +233,18 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
         if error:
             return self.async_abort(reason=error)
+
+        # A controller may continue advertising itself over mDNS indefinitely.
+        # Suppress the discovery flow as soon as its canonical MAC is known,
+        # rather than showing a confirmation form for an existing controller.
+        for entry in self._async_current_entries():
+            for controller in entry.data.get(CONF_CONTROLLERS, []):
+                if controller.get(CONF_MAC) != self._controller[CONF_MAC]:
+                    continue
+                if str(entry.data.get(CONF_LOCATION_ID, "")) == self._location_id:
+                    return self.async_abort(reason="controller_already_added")
+                return self.async_abort(reason="controller_already_configured")
+
         self._discovery_name = advertised_name
         self.context = {
             **self.context,
