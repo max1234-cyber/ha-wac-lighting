@@ -1,11 +1,13 @@
 {
   "domain": "wac_lighting",
   "name": "WAC Lighting",
-  "codeowners": ["@max1234-cyber"],
+  "codeowners": [
+    "@max1234-cyber"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/max1234-cyber/ha-wac-lighting",
   "integration_type": "hub",
   "iot_class": "local_polling",
   "requirements": [],
-  "version": "0.5.0"
+  "version": "0.5.1"
 }
