@@ -48,12 +48,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         name=entry.title,
     )
 
-    # The config-entry title is the user-selected name for the logical
-    # location device.
-    device_registry.async_update_device(
-        location_device.id, name_by_user=entry.title
-    )
-
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await coordinator.async_refresh_inventory()
 
@@ -88,24 +82,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 ),
                 serial_number=mac,
             )
-
-        # Apply the name and area explicitly chosen in the discovery dialog.
-        update: dict[str, str] = {}
-        if controller.get("name"):
-            update["name_by_user"] = controller["name"]
-        if controller.get("area_id"):
-            update["area_id"] = controller["area_id"]
-        if update:
-            # Child devices have a dedicated update API in current Home
-            # Assistant. The legacy fallback creates regular devices instead.
-            if hasattr(device_registry, "async_update_child_device"):
-                device_registry.async_update_child_device(
-                    controller_device.id, **update
-                )
-            else:
-                device_registry.async_update_device(
-                    controller_device.id, **update
-                )
 
     async def refresh_inventory(_now) -> None:
         """Periodically reconcile the complete WAC location inventory."""
