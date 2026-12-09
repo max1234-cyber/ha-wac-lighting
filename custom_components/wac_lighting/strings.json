@@ -7,7 +7,8 @@
       "cannot_connect": "Could not connect to the confirmed WAC controller.",
       "missing_location_id": "The controller response did not contain a locationId.",
       "invalid_mac": "The controller did not return a valid station MAC address.",
-      "unknown": "The controller discovery could not be completed."
+      "unknown": "The controller discovery could not be completed.",
+      "already_configured": "This controller is already configured in Home Assistant."
     },
     "error": {
       "cannot_connect": "Could not connect to the WAC controller. Check the address, port, network access, and local API.",
