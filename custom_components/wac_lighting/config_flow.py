@@ -11,10 +11,12 @@ from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .const import (
+    CONF_AREA_ID,
     CONF_CONTROLLERS,
     CONF_FIRMWARE_VERSION,
     CONF_LOCATION_ID,
@@ -72,6 +74,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._location_name = ""
         self._controller_name = ""
         self._discovery_name = ""
+        self._area_id: str | None = None
 
     async def _prepare_controller(
         self, host: str, port: int, advertised_mac: str = "",
@@ -146,6 +149,10 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 if str(entry.data.get(CONF_LOCATION_ID, "")) == location_id:
                     updated_controller = dict(controller)
                     updated_controller.update(self._controller)
+                    if self._area_id:
+                        updated_controller[CONF_AREA_ID] = self._area_id
+                    else:
+                        updated_controller.pop(CONF_AREA_ID, None)
                     controllers = [
                         updated_controller if item.get(CONF_MAC) == mac else item
                         for item in entry.data[CONF_CONTROLLERS]
@@ -154,6 +161,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         entry,
                         data={
                             **entry.data,
+                            CONF_LOCATION_NAME: self._location_name,
                             CONF_CONTROLLERS: controllers,
                         },
                         title=entry.title,
@@ -171,6 +179,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 existing_location,
                 data={
                     **existing_location.data,
+                    CONF_LOCATION_NAME: self._location_name,
                     CONF_CONTROLLERS: controllers,
                 },
                 title=existing_location.title,
@@ -255,14 +264,10 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
-        """Confirm the discovered controller and allow friendly names."""
+        """Configure the location name, controller name and controller area."""
         existing_location = self._existing_location()
         if existing_location is not None:
-            # Prefer the current device name, including a user rename in HA.
             location_identifier = (DOMAIN, f"location_{self._location_id}")
-            # Device identifiers are unique only within a config entry.
-            # Scope this lookup so an old/stale entry for the same WAC
-            # location cannot supply its previous device name.
             location_device = dr.async_get(self.hass).async_get_device_by_identifier(
                 location_identifier, existing_location.entry_id
             )
@@ -273,34 +278,42 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
             if not self._location_name:
                 return self.async_abort(reason="location_device_not_found")
+        elif not self._location_name:
+            self._location_name = self._location_id
 
         if user_input is not None:
-            controller_name = str(user_input.get("controller_name") or "").strip()
-            if controller_name:
-                self._controller[CONF_NAME] = controller_name
-            if existing_location is None:
-                location_name = str(user_input.get("location_name") or "").strip()
-                self._location_name = location_name or self._location_id
+            location_name = str(
+                user_input.get(CONF_LOCATION_NAME) or self._location_id
+            ).strip()
+            controller_name = str(
+                user_input.get("controller_name") or self._controller_name
+            ).strip()
+            self._location_name = location_name or self._location_id
+            self._controller[CONF_NAME] = controller_name or self._controller_name
+            self._area_id = user_input.get(CONF_AREA_ID)
+            if self._area_id:
+                self._controller[CONF_AREA_ID] = self._area_id
+            else:
+                self._controller.pop(CONF_AREA_ID, None)
             return await self._add_controller()
 
-        schema = {
-            vol.Optional("controller_name", default=self._controller_name): str,
-        }
-        if existing_location is None:
-            schema[vol.Optional("location_name", default=self._location_id)] = str
+        self._area_id = None
+        schema = vol.Schema({
+            vol.Required(
+                CONF_LOCATION_NAME, default=self._location_name
+            ): str,
+            vol.Required(
+                "controller_name", default=self._controller_name
+            ): str,
+            vol.Optional(CONF_AREA_ID): selector.AreaSelector(),
+        })
         return self.async_show_form(
             step_id="confirm",
-            data_schema=vol.Schema(schema),
+            data_schema=schema,
             description_placeholders={
-                "location_context": (
-                    f" Controller will be added to WAC location **{self._location_name}**."
-                    if existing_location is not None else ""
-                ),
                 "discovery_name": self._discovery_name or self._controller_name,
-                # Keep these explicit values available to translations that
-                # describe the controller and destination location directly.
-                "controller_name": self._controller.get(CONF_NAME, self._controller_name),
-                "location_name": self._location_name or self._location_id,
+                "controller_name": self._controller_name,
+                "location_name": self._location_name,
             },
         )
 
