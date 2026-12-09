@@ -386,7 +386,7 @@ async def test_manual_setup_removes_matching_ignored_mac(hass):
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert hass.config_entries.async_get_entry(ignored.entry_id) is None
-    assert result["unique_id"] == "loc-1"
+    assert flow.unique_id == "loc-1"
 
 
 async def test_controller_mac_normalization_prevents_duplicate_record(hass):
