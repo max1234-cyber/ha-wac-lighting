@@ -25,7 +25,7 @@ from .const import (
 )
 from .coordinator import WACDataUpdateCoordinator
 
-PLATFORMS = ["light", "scene", "sensor", "button"]
+PLATFORMS = ["light", "scene", "sensor"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 _LOGGER = logging.getLogger(__name__)
 
