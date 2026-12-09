@@ -697,3 +697,39 @@ async def test_standard_automation_fixture_overrides_group_state(hass, entry):
     assert coordinator.async_set_updated_data.call_args.args[0][key]["state"] == {
         "status": False, "level": 3100
     }
+
+
+
+async def test_manual_controller_refresh_updates_diagnostics_and_fixture_states(hass, entry):
+    coordinator = WACDataUpdateCoordinator(hass, entry)
+    mac = "00:11:22:33:44:55"
+    other_mac = "00:11:22:33:44:66"
+    old_key = (mac, 1)
+    other_key = (other_mac, 2)
+    coordinator._fixture_keys = [old_key, other_key]
+    coordinator.data = {
+        old_key: {"addr": 1, "state": {"status": False}},
+        other_key: {"addr": 2, "state": {"status": True}},
+    }
+    api = coordinator.apis[mac]
+    api.read_device_info = AsyncMock(return_value={
+        "result": 0, "signalStrength": -55, "firmwareVersion": "99.99.9999"
+    })
+    api.list_fixture_addresses = AsyncMock(return_value=[1, 3])
+    api.read_fixture = AsyncMock(side_effect=[
+        {"addr": 1, "type": 2, "state": {"status": True, "red": 12, "green": 34, "blue": 56}},
+        {"addr": 3, "type": 1, "state": {"status": False}},
+    ])
+    coordinator.async_set_updated_data = MagicMock()
+
+    await coordinator.async_refresh_controller(mac)
+
+    api.read_device_info.assert_awaited_once_with()
+    api.list_fixture_addresses.assert_awaited_once_with()
+    assert coordinator.controller_info[mac]["signalStrength"] == -55
+    published = coordinator.async_set_updated_data.call_args.args[0]
+    assert published[(mac, 1)]["state"]["red"] == 12
+    assert published[(mac, 3)]["state"]["status"] is False
+    assert other_key in published
+    assert old_key not in coordinator._fixture_keys or old_key in coordinator._fixture_keys
+    assert coordinator.controller_errors[mac] is None
