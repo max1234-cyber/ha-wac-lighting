@@ -8,14 +8,24 @@ An unofficial Home Assistant integration for WAC Lighting ColorScaping transform
 
 The integration models a WAC **location** as one Home Assistant logical device. A location is identified by the `locationId` returned by the controller's `POST /device` query.
 
-Each physical controller is added independently through the integration's **Add hub** flow and identified by its normalized MAC address. Controllers that report the same `locationId` are added under the existing location device. Controllers with a different `locationId` create a separate location.
+Each physical controller is added manually using its IP address or hostname. The integration reads the controller's station MAC (`staMac`) and location ID from `/device`. Controllers reporting the same location ID are added under the existing location device; controllers with a different location ID create a separate location.
 
 - One logical Home Assistant device per WAC location.
 - One child Home Assistant device per physical controller.
 - Fixture lights and WAC group lights belong to the location device.
 - Controller connection diagnostics belong to each controller device.
-- Controller display names can be edited through the integration options.
+- Controller names and areas can be managed through Home Assistant's device registry.
 - Controllers can be removed individually from their Home Assistant child-device page. Removing the final controller removes the location integration entry.
+
+## Configuration
+
+The setup form asks for only:
+- Controller IP address or hostname.
+- Port (defaults to 80).
+
+The integration queries `POST /device` and derives the immutable location ID and controller MAC. Each controller's stored configuration contains only its MAC identity and network connection details (`host` and `port`). Firmware, protocol version, controller display name, and other metadata are read from the controller at runtime rather than duplicated in config-entry data.
+
+Automatic Zeroconf discovery is disabled. Add each controller manually through **Settings → Devices & services → Add integration → WAC Lighting**.
 
 ## Fixture handling
 
@@ -51,21 +61,12 @@ When a controller is removed, its fixture light entities are deleted. Group ligh
 
 Polling and control requests are not serialized behind a shared integration lock. A control command can run while a state poll is in flight. Per-fixture command versions prevent an older poll response from overwriting a newer state returned by a control command.
 
-## Discovery and installation
-
-- Zeroconf service: `_easylink._tcp.local.`
-- TXT protocol: `com.waclighting.strut`
-- Controller identity: MAC address
-- Zeroconf discovery name: advertised service-instance name (for example, `WAC_CS_6C2A4C`)
-- Controller display name: `deviceName` returned by the `/device` query, editable during setup
-- New location display name: defaults to `locationId` and can be edited during setup
-- Location identity: `locationId` returned by `POST /device`
-- Default port: 80
+## Installation
 
 1. Copy `custom_components/wac_lighting` into `/config/custom_components/`.
 2. Restart Home Assistant.
-3. Open Settings → Devices & services.
-4. Add the discovered WAC controller, or use **Add hub** and enter its IP address manually.
+3. Open **Settings → Devices & services → Add integration → WAC Lighting**.
+4. Enter the controller's IP address or hostname (port 80 by default).
 5. Add other controllers independently. Controllers reporting the same `locationId` join the same location device.
 
 ## API debug logging
@@ -88,15 +89,3 @@ The supplied WAC API document is version 1.91 while an example transformer adver
 ## License
 
 MIT
-
-
-## Controller diagnostics
-
-Each controller exposes diagnostic sensors for connection status, signal strength,
-firmware version, protocol version, hardware version, and model when those values
-are reported. Firmware and protocol versions fall back to the values discovered
-during setup when they are not present in the `/device` response. The connection
-sensor also includes the complete `/device` response as attributes, and the
-integration's downloadable diagnostics include the same controller metadata.
-Unknown fields are retained rather than discarded so additional controller
-firmware metadata remains inspectable.
