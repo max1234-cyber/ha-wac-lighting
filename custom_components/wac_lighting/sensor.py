@@ -66,7 +66,9 @@ def _normalise_key(value: str) -> str:
 
 
 def _metadata_fields(
-    info: dict[str, Any], prefix: tuple[str, ...] = ()
+    info: dict[str, Any],
+    prefix: tuple[str, ...] = (),
+    display_prefix: tuple[str, ...] = (),
 ) -> dict[str, tuple[Any, str]]:
     """Flatten nested API metadata while retaining its original field path."""
     fields: dict[str, tuple[Any, str]] = {}
@@ -74,9 +76,9 @@ def _metadata_fields(
         original_key = str(key)
         normalized_key = _normalise_key(original_key)
         path = (*prefix, normalized_key)
-        path_label = ".".join((*prefix, original_key))
+        path_label = ".".join((*display_prefix, original_key))
         if isinstance(value, dict):
-            fields.update(_metadata_fields(value, path))
+            fields.update(_metadata_fields(value, path, (*display_prefix, original_key)))
         elif isinstance(value, (str, int, float)) and not isinstance(value, bool):
             if str(value).strip():
                 fields["".join(path)] = (value, path_label)
