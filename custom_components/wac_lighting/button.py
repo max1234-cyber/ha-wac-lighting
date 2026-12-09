@@ -5,7 +5,6 @@ from typing import Any
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -45,7 +44,8 @@ class WACControllerRefreshButton(
 ):
     """Refresh diagnostics and fixture states for one physical controller."""
 
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    # Keep this as a normal entity (no diagnostic entity category) so Home
+    # Assistant displays it in the device page's Controls section.
     _attr_has_entity_name = True
     _attr_name = "Refresh diagnostics and lights"
     _attr_icon = "mdi:refresh"
