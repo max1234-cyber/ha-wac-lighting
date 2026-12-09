@@ -363,7 +363,7 @@ async def test_existing_location_confirmation_uses_renamed_device_name(hass):
         identifiers={(DOMAIN, "location_loc-1")},
         name="Original location title",
     )
-    registry.async_update_device(device.id, name_by_user="My Renamed WAC Location")
+    registry.async_update_device(device.id, name_by_user="home")
 
     flow = WACLightingConfigFlow()
     flow.hass = hass
@@ -379,5 +379,5 @@ async def test_existing_location_confirmation_uses_renamed_device_name(hass):
 
     assert result["type"] is FlowResultType.FORM
     assert result["description_placeholders"]["location_context"] == (
-        " Controller will be added to WAC location **My Renamed WAC Location**."
+        " Controller will be added to WAC location **home**."
     )
