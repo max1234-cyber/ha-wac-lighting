@@ -12,6 +12,7 @@ from homeassistant.helpers.event import async_track_time_interval
 
 from .const import (
     CONF_CONTROLLERS,
+    CONF_DEVICE_NAME,
     CONF_HOST,
     CONF_LOCATION_ID,
     CONF_MAC,
@@ -57,7 +58,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Use the live /device deviceName as the initial HA device name.
         # HA's device registry preserves a user-customized name_by_user.
         device_name = (
-            controller.get("device_name")
+            controller.get(CONF_DEVICE_NAME)
             or coordinator.controller_info.get(mac, {}).get("deviceName")
             or f"WAC Controller {mac[-5:].replace(':', '')}"
         )
