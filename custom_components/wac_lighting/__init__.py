@@ -12,12 +12,9 @@ from homeassistant.helpers.event import async_track_time_interval
 
 from .const import (
     CONF_CONTROLLERS,
-    CONF_FIRMWARE_VERSION,
     CONF_HOST,
     CONF_LOCATION_ID,
-    CONF_LOCATION_NAME,
     CONF_MAC,
-    CONF_NAME,
     CONF_PORT,
     CONTROLLER_MODEL,
     DOMAIN,
@@ -42,50 +39,38 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     device_registry = dr.async_get(hass)
     location_id = str(entry.data[CONF_LOCATION_ID])
     location_identifier = (DOMAIN, f"location_{location_id}")
-    location_name = entry.data.get(CONF_LOCATION_NAME) or entry.title
-
-    # Keep the config entry uniquely identifiable by immutable WAC location
-    # ID. The location device carries the editable, user-facing location name.
-    entry_title = f"WAC Lighting {location_id}"
-    if entry.title != entry_title:
-        hass.config_entries.async_update_entry(entry, title=entry_title)
 
     location_device = device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={location_identifier},
         manufacturer=MANUFACTURER,
         model=MODEL,
-        name=entry.data.get(CONF_LOCATION_NAME) or entry.title,
+        name=entry.title,
     )
-
-    # Keep the integration-provided device name aligned with the configured
-    # location name. Home Assistant still gives name_by_user precedence.
-    if location_device.name != location_name:
-        device_registry.async_update_device(location_device.id, name=location_name)
 
     for controller in entry.data[CONF_CONTROLLERS]:
         mac = controller[CONF_MAC]
-        controller_name = controller.get(CONF_NAME) or f"WAC Controller {mac[-5:].replace(':', '')}"
         identifiers = {(DOMAIN, f"controller_{mac}")}
         if hasattr(device_registry, "async_get_or_create_child"):
             device_registry.async_get_or_create_child(
                 config_entry_id=entry.entry_id,
                 parent_device_id=location_device.id,
                 identifiers=identifiers,
-                name=controller_name,
+                name=f"WAC Controller {mac[-5:].replace(':', '')}",
             )
         else:
-            # Older Home Assistant releases do not support child devices yet.
             device_registry.async_get_or_create(
                 config_entry_id=entry.entry_id,
                 identifiers=identifiers,
                 via_device=location_identifier,
                 manufacturer=MANUFACTURER,
                 model=CONTROLLER_MODEL,
-                name=controller_name,
-                configuration_url=f"http://{controller[CONF_HOST]}:{int(controller[CONF_PORT])}",
+                name=f"WAC Controller {mac[-5:].replace(':', '')}",
+                configuration_url=(
+                    f"http://{controller[CONF_HOST]}:"
+                    f"{int(controller[CONF_PORT])}"
+                ),
                 serial_number=mac,
-                sw_version=controller.get(CONF_FIRMWARE_VERSION) or None,
             )
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
@@ -115,12 +100,7 @@ async def async_remove_config_entry_device(
     entry: ConfigEntry,
     device_entry: dr.DeviceEntry,
 ) -> bool:
-    """Remove a location and all controllers, or remove one controller.
-
-    Removing the location device removes its entire config entry, including
-    every controller and all location-wide entities. Removing a controller
-    child device only removes that controller and its fixture entities.
-    """
+    """Remove a location and all controllers, or remove one controller."""
     is_location_device = any(
         domain == DOMAIN
         and identifier == f"location_{entry.data[CONF_LOCATION_ID]}"
@@ -147,12 +127,8 @@ async def async_remove_config_entry_device(
         if controller.get(CONF_MAC) != controller_mac
     ]
     if len(remaining) == len(controllers):
-        # Do not remove devices that are not part of this location entry.
         return False
 
-    # Fixture lights belong to an individual controller and should be
-    # removed with it. Group lights are location-wide: leave them registered
-    # and let the next setup rebuild them from the remaining controllers.
     entity_registry = er.async_get(hass)
     location_id = str(entry.data[CONF_LOCATION_ID])
     for entity in er.async_entries_for_config_entry(entity_registry, entry.entry_id):
@@ -174,7 +150,6 @@ async def async_remove_config_entry_device(
     return True
 
 
-
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> dict:
@@ -184,7 +159,6 @@ async def async_get_config_entry_diagnostics(
         "location_id": coordinator.location_id,
         "controllers": {
             mac: {
-                "name": coordinator.controllers[mac].get(CONF_NAME),
                 "host": coordinator.controllers[mac].get(CONF_HOST),
                 "device_info": coordinator.controller_info.get(mac, {}),
                 "last_error": coordinator.controller_errors.get(mac),
