@@ -3,7 +3,11 @@
     "abort": {
       "controller_added": "The controller was added to the existing WAC location.",
       "controller_updated": "The controller connection was updated.",
-      "controller_already_configured": "This controller is already configured under another WAC location."
+      "controller_already_configured": "This controller is already configured under another WAC location.",
+      "cannot_connect": "Could not connect to the confirmed WAC controller.",
+      "missing_location_id": "The controller response did not contain a locationId.",
+      "invalid_mac": "The controller did not return a valid station MAC address.",
+      "unknown": "The controller discovery could not be completed."
     },
     "error": {
       "cannot_connect": "Could not connect to the WAC controller. Check the address, port, network access, and local API.",
@@ -18,6 +22,18 @@
           "port": "Port"
         },
         "title": "Add WAC controller"
+      },
+      "confirm": {
+        "description": "A WAC Lighting controller was discovered on your network. Confirm to query its identity and continue setup.",
+        "title": "Discovered WAC controller"
+      },
+      "configure_controller": {
+        "description": "Choose the Home Assistant name and area for this controller.",
+        "data": {
+          "name": "Device name",
+          "area_id": "Area"
+        },
+        "title": "Configure WAC controller"
       }
     }
   }
