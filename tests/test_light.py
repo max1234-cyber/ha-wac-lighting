@@ -46,7 +46,7 @@ def test_supported_fixture_types(entry, coordinator, fixture_type):
     )
     assert entity.name == "Garden"
     assert entity.unique_id == f"location-1_{MAC}_1"
-    assert entity.device_info["identifiers"] == {("wac_lighting", "location_location-1")}
+    assert entity.device_info["identifiers"] == {("wac_lighting", f"controller_{MAC}")}
     if fixture_type == 2:
         assert set(entity.supported_color_modes) == {ColorMode.COLOR_TEMP, ColorMode.RGB}
     elif fixture_type in (1, 14, 15):
