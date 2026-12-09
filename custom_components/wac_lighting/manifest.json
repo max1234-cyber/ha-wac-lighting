@@ -1,6 +1,9 @@
 {
   "domain": "wac_lighting",
   "name": "WAC Lighting",
+  "categories": [
+    "lighting.lighting_systems"
+  ],
   "codeowners": [
     "@max1234-cyber"
   ],
@@ -8,13 +11,10 @@
   "documentation": "https://github.com/max1234-cyber/ha-wac-lighting",
   "integration_type": "hub",
   "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/max1234-cyber/ha-wac-lighting/issues",
   "requirements": [],
   "version": "0.5.2",
   "zeroconf": [
     "_easylink._tcp.local."
-  ],
-  "issue_tracker": "https://github.com/max1234-cyber/ha-wac-lighting/issues",
-  "categories": [
-    "lighting.lighting_systems"
   ]
 }
