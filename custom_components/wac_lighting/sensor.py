@@ -119,8 +119,13 @@ async def async_setup_entry(
     location_identifier = (
         DOMAIN, f"location_{entry.data[CONF_LOCATION_ID]}"
     )
-    location_device = device_registry.async_get_device_by_identifier(
-        location_identifier, entry.entry_id
+    location_device = next(
+        (
+            device for device in device_registry.devices.values()
+            if location_identifier in device.identifiers
+            and entry.entry_id in device.config_entries
+        ),
+        None,
     )
     if location_device is None:
         return
@@ -168,7 +173,10 @@ class WACControllerEntity(CoordinatorEntity[WACDataUpdateCoordinator], SensorEnt
                 name=controller.get(CONF_NAME),
             )
         else:
-            self._attr_device_info = {"identifiers": identifiers}
+            self._attr_device_info = {
+                "identifiers": identifiers,
+                "via_device": (DOMAIN, f"location_{entry.data[CONF_LOCATION_ID]}"),
+            }
 
 
 class WACControllerStatusSensor(WACControllerEntity):
