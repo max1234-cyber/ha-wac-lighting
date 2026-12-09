@@ -60,8 +60,13 @@ def test_fixture_device_info_is_a_child_of_its_location(entry, coordinator):
         coordinator, entry, (MAC, 1), {"addr": 1, "type": 0}, "location-device"
     )
     info = entity.device_info
-    assert info.identifiers == {("wac_lighting", f"controller_{MAC}")}
-    assert info.parent_device_id == "location-device"
+    if isinstance(info, dict):
+        # HA versions without ChildDeviceInfo use the legacy via_device link.
+        assert info["identifiers"] == {("wac_lighting", f"controller_{MAC}")}
+        assert info["via_device"] == ("wac_lighting", "location_location-1")
+    else:
+        assert info.identifiers == {("wac_lighting", f"controller_{MAC}")}
+        assert info.parent_device_id == "location-device"
 
 
 def test_kelvin_limits_use_reported_values(entry, coordinator):
