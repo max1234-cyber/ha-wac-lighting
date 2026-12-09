@@ -65,7 +65,7 @@ async def test_manual_setup_creates_location_with_minimal_controller_data(hass):
         })
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "WAC Lighting loc-1"
+    assert result["title"] == "loc-1"
     assert result["data"] == {
         CONF_LOCATION_ID: "loc-1",
         CONF_CONTROLLERS: [{
@@ -211,7 +211,7 @@ async def test_controller_cannot_be_added_to_another_location(hass):
     assert result["reason"] == "controller_already_configured"
 
 
-async def test_zeroconf_discovery_does_not_query_until_user_confirms(hass):
+async def test_zeroconf_discovery_queries_once_and_uses_cached_details(hass):
     flow = await _start_flow(hass)
     discovery = SimpleNamespace(
         ip_address=ip_address("10.1.8.64"),
@@ -221,33 +221,34 @@ async def test_zeroconf_discovery_does_not_query_until_user_confirms(hass):
     with patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
         flow, "_abort_if_unique_id_configured"
     ), patch.object(
-        WACApi, "read_device_info", new=AsyncMock()
+        WACApi,
+        "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0,
+            "locationId": "loc-1",
+            "staMac": "08:A6:F7:6C:2A:4C",
+            "deviceName": "East Controller",
+        }),
     ) as read_device_info:
-        result = await flow.async_step_zeroconf(discovery)
-        assert result["type"] is FlowResultType.FORM
-        assert result["step_id"] == "confirm"
-        read_device_info.assert_not_awaited()
+        discovered = await flow.async_step_zeroconf(discovery)
+        assert discovered["type"] is FlowResultType.FORM
+        assert discovered["step_id"] == "confirm"
+        assert discovered["description_placeholders"] == {
+            "name": "East Controller",
+            "location": "loc-1",
+        }
+        read_device_info.assert_awaited_once()
 
-        with patch.object(
-            WACApi,
-            "read_device_info",
-            new=AsyncMock(return_value={
-                "result": 0,
-                "locationId": "loc-1",
-                "staMac": "08:A6:F7:6C:2A:4C",
-                "deviceName": "East Controller",
-            }),
-        ) as read_after_confirm:
-            result = await flow.async_step_confirm({})
-            assert result["type"] is FlowResultType.FORM
-            assert result["step_id"] == "configure_controller"
-            read_after_confirm.assert_awaited_once()
+        result = await flow.async_step_confirm({})
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        assert result["title"] == "loc-1"
+        assert result["data"][CONF_CONTROLLERS][0]["device_name"] == "East Controller"
+        read_device_info.assert_awaited_once()
 
-
-async def test_zeroconf_adds_second_controller_with_selected_name_and_area(hass):
+async def test_zeroconf_adds_second_controller_to_existing_location(hass):
     existing = MockConfigEntry(
         domain=DOMAIN,
-        title="WAC Lighting loc-1",
+        title="loc-1",
         data={
             CONF_LOCATION_ID: "loc-1",
             CONF_CONTROLLERS: [{
@@ -276,22 +277,20 @@ async def test_zeroconf_adds_second_controller_with_selected_name_and_area(hass)
             "staMac": "08:A6:F7:6C:2A:4C",
             "deviceName": "East Controller",
         }),
-    ), patch.object(
+    ) as read_device_info, patch.object(
         hass.config_entries, "async_reload", new=AsyncMock(return_value=True)
     ):
         discovered = await flow.async_step_zeroconf(discovery)
         assert discovered["step_id"] == "confirm"
-        confirmed = await flow.async_step_confirm({})
-        assert confirmed["step_id"] == "configure_controller"
-        result = await flow.async_step_configure_controller({
-            "name": "East Garden",
-            "area_id": "area-garden",
-        })
+        result = await flow.async_step_confirm({})
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "controller_added"
-    added = existing.data[CONF_CONTROLLERS][1]
-    assert added["mac"] == "08:A6:F7:6C:2A:4C"
-    assert added["device_name"] == "East Controller"
-    assert added["name"] == "East Garden"
-    assert added["area_id"] == "area-garden"
+    assert len(existing.data[CONF_CONTROLLERS]) == 2
+    assert existing.data[CONF_CONTROLLERS][1] == {
+        "mac": "08:A6:F7:6C:2A:4C",
+        "host": "10.1.8.64",
+        "port": 80,
+        "device_name": "East Controller",
+    }
+    read_device_info.assert_awaited_once()
