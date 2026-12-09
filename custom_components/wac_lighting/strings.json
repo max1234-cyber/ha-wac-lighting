@@ -16,8 +16,8 @@
     },
     "step": {
       "confirm": {
-        "title": "Add {name}",
-        "description": "Create a device for {name} in WAC location {location}?"
+        "title": "Confirm WAC controller",
+        "description": "Controller: {name}\nWAC location: {location}\n\nAdd this controller to Home Assistant?"
       },
       "user": {
         "description": "Enter the controller's IP address or hostname. Its location ID and hardware identity are read automatically from the controller.",
