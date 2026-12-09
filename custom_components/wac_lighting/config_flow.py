@@ -154,7 +154,6 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> config_entries.ConfigFlowResult:
         """Show a confirmation-only form with the discovered device details."""
         discovery = self._discovery
-        self._set_confirm_only()
         return self.async_show_form(
             step_id="confirm",
             description_placeholders={
