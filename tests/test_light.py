@@ -55,6 +55,15 @@ def test_supported_fixture_types(entry, coordinator, fixture_type):
         assert set(entity.supported_color_modes) == {ColorMode.BRIGHTNESS}
 
 
+def test_fixture_device_info_is_a_child_of_its_location(entry, coordinator):
+    entity = WACFixtureLight(
+        coordinator, entry, (MAC, 1), {"addr": 1, "type": 0}, "location-device"
+    )
+    info = entity.device_info
+    assert info.identifiers == {("wac_lighting", f"controller_{MAC}")}
+    assert info.parent_device_id == "location-device"
+
+
 def test_kelvin_limits_use_reported_values(entry, coordinator):
     entity = WACFixtureLight(
         coordinator, entry, (MAC, 1),
