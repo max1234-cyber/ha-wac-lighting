@@ -26,7 +26,7 @@ from custom_components.wac_lighting.coordinator import WACDataUpdateCoordinator
 def _entry() -> MockConfigEntry:
     return MockConfigEntry(
         domain=DOMAIN,
-        title="WAC Garden",
+        title="WAC Lighting",
         data={
             CONF_LOCATION_ID: "location-1",
             CONF_LOCATION_NAME: "WAC Garden",
