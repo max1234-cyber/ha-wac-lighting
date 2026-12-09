@@ -22,19 +22,6 @@
           "port": "Port"
         },
         "title": "Add WAC controller"
-      },
-      "confirm": {
-        "description": "A WAC Lighting controller was discovered on your network. Confirm to query its identity and continue setup.",
-        "title": "Discovered WAC controller"
-      },
-      "configure_controller": {
-        "description": "Choose the Home Assistant name and area for this controller.",
-        "data": {
-          "name": "Controller device name",
-          "location_name": "Location device name",
-          "area_id": "Area"
-        },
-        "title": "Configure WAC controller"
       }
     }
   }
