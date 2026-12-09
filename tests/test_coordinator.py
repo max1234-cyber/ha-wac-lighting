@@ -440,9 +440,36 @@ async def test_list_automations_preserves_real_wac_standard_definitions(session)
             "action": 3, "name": "Color Scene A", "type": 1, "addr": 69,
             "enabled": True, "fixture": [],
             "group": [
-                {"addr": 66, "state": {"status": True, "level": 6400, "red": 0, "green": 180, "blue": 0}},
-                {"addr": 67, "state": {"status": True, "level": 6200, "red": 40, "green": 80, "blue": 200}},
-                {"addr": 68, "state": {"status": True, "level": 6400, "red": 220, "green": 120, "blue": 40}},
+                {
+                    "addr": 66,
+                    "state": {
+                        "status": True,
+                        "level": 6400,
+                        "red": 0,
+                        "green": 180,
+                        "blue": 0,
+                    },
+                },
+                {
+                    "addr": 67,
+                    "state": {
+                        "status": True,
+                        "level": 6200,
+                        "red": 40,
+                        "green": 80,
+                        "blue": 200,
+                    },
+                },
+                {
+                    "addr": 68,
+                    "state": {
+                        "status": True,
+                        "level": 6400,
+                        "red": 220,
+                        "green": 120,
+                        "blue": 40,
+                    },
+                },
             ],
             "staMac": "02:00:00:00:00:01", "result": "0",
         }),
@@ -451,7 +478,14 @@ async def test_list_automations_preserves_real_wac_standard_definitions(session)
             "enabled": True,
             "fixture": [{
                 "addr": 167772157,
-                "state": {"status": True, "level": 4100, "red": 0, "green": 0, "blue": 0, "requestedMode": 2},
+                "state": {
+                    "status": True,
+                    "level": 4100,
+                    "red": 0,
+                    "green": 0,
+                    "blue": 0,
+                    "requestedMode": 2,
+                },
             }],
             "group": [], "staMac": "02:00:00:00:00:01", "result": "0",
         }),
@@ -459,8 +493,26 @@ async def test_list_automations_preserves_real_wac_standard_definitions(session)
             "action": 3, "name": "Group Preset C", "type": 1, "addr": 65,
             "enabled": True, "fixture": [],
             "group": [
-                {"addr": 65, "state": {"status": True, "level": 5200, "red": 180, "green": 160, "blue": 220}},
-                {"addr": 64, "state": {"status": True, "level": 5300, "red": 243, "green": 180, "blue": 147}},
+                {
+                    "addr": 65,
+                    "state": {
+                        "status": True,
+                        "level": 5200,
+                        "red": 180,
+                        "green": 160,
+                        "blue": 220,
+                    },
+                },
+                {
+                    "addr": 64,
+                    "state": {
+                        "status": True,
+                        "level": 5300,
+                        "red": 243,
+                        "green": 180,
+                        "blue": 147,
+                    },
+                },
             ],
             "staMac": "02:00:00:00:00:01", "result": "0",
         }),
@@ -468,8 +520,28 @@ async def test_list_automations_preserves_real_wac_standard_definitions(session)
             "action": 3, "name": "Color Scene D", "type": 1, "addr": 70,
             "enabled": True, "fixture": [],
             "group": [
-                {"addr": 65, "state": {"status": True, "level": 5700, "red": 0, "green": 180, "blue": 0, "requestedMode": 2}},
-                {"addr": 64, "state": {"status": True, "level": 5800, "red": 190, "green": 35, "blue": 55, "requestedMode": 2}},
+                {
+                    "addr": 65,
+                    "state": {
+                        "status": True,
+                        "level": 5700,
+                        "red": 0,
+                        "green": 180,
+                        "blue": 0,
+                        "requestedMode": 2,
+                    },
+                },
+                {
+                    "addr": 64,
+                    "state": {
+                        "status": True,
+                        "level": 5800,
+                        "red": 190,
+                        "green": 35,
+                        "blue": 55,
+                        "requestedMode": 2,
+                    },
+                },
             ],
             "staMac": "02:00:00:00:00:01", "result": "0",
         }),
