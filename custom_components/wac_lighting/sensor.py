@@ -19,11 +19,8 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
     CONF_CONTROLLERS,
-    CONF_FIRMWARE_VERSION,
     CONF_LOCATION_ID,
     CONF_MAC,
-    CONF_NAME,
-    CONF_PROTOCOL_VERSION,
     DOMAIN,
 )
 from .coordinator import WACDataUpdateCoordinator
@@ -170,7 +167,6 @@ class WACControllerEntity(CoordinatorEntity[WACDataUpdateCoordinator], SensorEnt
             self._attr_device_info = ChildDeviceInfo(
                 identifiers=identifiers,
                 parent_device_id=parent_device_id,
-                name=controller.get(CONF_NAME),
             )
         else:
             self._attr_device_info = {
@@ -254,10 +250,6 @@ class WACControllerMetadataSensor(WACControllerEntity):
         )
         if value is not None:
             return value
-        if self._field == "firmware_version":
-            return self._controller.get(CONF_FIRMWARE_VERSION) or None
-        if self._field == "protocol_version":
-            return self._controller.get(CONF_PROTOCOL_VERSION) or None
         return None
 
     @property
