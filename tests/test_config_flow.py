@@ -72,6 +72,7 @@ async def test_manual_setup_creates_location_with_minimal_controller_data(hass):
             "mac": "08:A6:F7:6C:2A:4C",
             "host": "10.1.8.64",
             "port": 80,
+            "device_name": "East Controller",
         }],
     }
 
