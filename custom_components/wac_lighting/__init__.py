@@ -48,15 +48,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         name=entry.title,
     )
 
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+    await coordinator.async_refresh_inventory()
+
     for controller in entry.data[CONF_CONTROLLERS]:
         mac = controller[CONF_MAC]
         identifiers = {(DOMAIN, f"controller_{mac}")}
+        # Use the live /device deviceName as the initial HA device name.
+        # HA's device registry preserves a user-customized name_by_user.
+        device_name = (
+            controller.get("name")
+            or coordinator.controller_info.get(mac, {}).get("deviceName")
+            or f"WAC Controller {mac[-5:].replace(':', '')}"
+        )
         if hasattr(device_registry, "async_get_or_create_child"):
             device_registry.async_get_or_create_child(
                 config_entry_id=entry.entry_id,
                 parent_device_id=location_device.id,
                 identifiers=identifiers,
-                name=f"WAC Controller {mac[-5:].replace(':', '')}",
+                name=device_name,
             )
         else:
             device_registry.async_get_or_create(
@@ -65,16 +75,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 via_device=location_identifier,
                 manufacturer=MANUFACTURER,
                 model=CONTROLLER_MODEL,
-                name=f"WAC Controller {mac[-5:].replace(':', '')}",
+                name=device_name,
                 configuration_url=(
                     f"http://{controller[CONF_HOST]}:"
                     f"{int(controller[CONF_PORT])}"
                 ),
                 serial_number=mac,
             )
-
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
-    await coordinator.async_refresh_inventory()
 
     async def refresh_inventory(_now) -> None:
         """Periodically reconcile the complete WAC location inventory."""
