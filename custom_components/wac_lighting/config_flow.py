@@ -268,8 +268,13 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         existing_location = self._existing_location()
         if existing_location is not None:
             location_identifier = (DOMAIN, f"location_{self._location_id}")
-            location_device = dr.async_get(self.hass).async_get_device_by_identifier(
-                location_identifier, existing_location.entry_id
+            location_device = next(
+                (
+                    device for device in dr.async_get(self.hass).devices.values()
+                    if location_identifier in device.identifiers
+                    and existing_location.entry_id in device.config_entries
+                ),
+                None,
             )
             self._location_name = (
                 location_device.name_by_user or location_device.name
@@ -283,7 +288,9 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         if user_input is not None:
             location_name = str(
-                user_input.get(CONF_LOCATION_NAME) or self._location_id
+                user_input.get(CONF_LOCATION_NAME)
+                or self._location_name
+                or self._location_id
             ).strip()
             controller_name = str(
                 user_input.get("controller_name") or self._controller_name
@@ -298,22 +305,31 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return await self._add_controller()
 
         self._area_id = None
-        schema = vol.Schema({
-            vol.Required(
+        schema_fields = {}
+        # A location name is configured once, when the first controller is
+        # added. When adding another controller, retain the existing device's
+        # name and show it in the confirmation description instead.
+        if existing_location is None:
+            schema_fields[vol.Required(
                 CONF_LOCATION_NAME, default=self._location_name
-            ): str,
-            vol.Required(
-                "controller_name", default=self._controller_name
-            ): str,
-            vol.Optional(CONF_AREA_ID): selector.AreaSelector(),
-        })
+            )] = str
+        schema_fields[vol.Required(
+            "controller_name", default=self._controller_name
+        )] = str
+        schema_fields[vol.Optional(CONF_AREA_ID)] = selector.AreaSelector()
+        location_context = (
+            f" Controller will be added to WAC location **{self._location_name}**."
+            if existing_location is not None
+            else ""
+        )
         return self.async_show_form(
             step_id="confirm",
-            data_schema=schema,
+            data_schema=vol.Schema(schema_fields),
             description_placeholders={
                 "discovery_name": self._discovery_name or self._controller_name,
                 "controller_name": self._controller_name,
                 "location_name": self._location_name,
+                "location_context": location_context,
             },
         )
 
