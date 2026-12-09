@@ -108,6 +108,49 @@ async def test_zeroconf_flow_queries_controller_and_shows_confirmation(hass):
     assert flow.context["title_placeholders"]["name"] == "WAC_CS_6C2A4C"
 
 
+
+async def test_zeroconf_aborts_immediately_when_controller_is_already_added(hass):
+    existing = MockConfigEntry(
+        domain=DOMAIN,
+        title="WAC Lighting loc-1",
+        data={
+            CONF_LOCATION_ID: "loc-1",
+            CONF_CONTROLLERS: [{
+                "host": "10.1.8.64", "port": 80,
+                CONF_MAC: "08:A6:F7:6C:2A:4C", CONF_NAME: "East Controller",
+            }],
+        },
+        version=1,
+    )
+    existing.add_to_hass(hass)
+
+    flow = WACLightingConfigFlow()
+    flow.hass = hass
+    discovery = type(
+        "Discovery", (),
+        {
+            "properties": {
+                b"Protocol": b"com.waclighting.strut",
+                b"MAC": b"08:A6:F7:6C:2A:4C",
+            },
+            "ip_address": "10.1.8.64",
+            "port": 80,
+            "name": "WAC_CS_6C2A4C._easylink._tcp.local.",
+        },
+    )()
+    with patch.object(
+        WACApi, "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0, "locationId": "loc-1",
+            "deviceName": "East Controller", "staMac": "08:A6:F7:6C:2A:4C",
+        }),
+    ):
+        result = await flow.async_step_zeroconf(discovery)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "controller_already_added"
+
+
 async def test_zeroconf_rejects_wrong_protocol(hass):
     flow = WACLightingConfigFlow()
     flow.hass = hass
