@@ -42,6 +42,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     device_registry = dr.async_get(hass)
     location_id = str(entry.data[CONF_LOCATION_ID])
     location_identifier = (DOMAIN, f"location_{location_id}")
+    location_name = entry.data.get(CONF_LOCATION_NAME) or entry.title
+
+    # The config entry represents the integration instance, not the location.
+    # Normalize older entries too; the location device carries the user-facing
+    # location name.
+    if entry.title != "WAC Lighting":
+        hass.config_entries.async_update_entry(entry, title="WAC Lighting")
 
     location_device = device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
@@ -53,7 +60,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Keep the integration-provided device name aligned with the configured
     # location name. Home Assistant still gives name_by_user precedence.
-    location_name = entry.data.get(CONF_LOCATION_NAME) or entry.title
     if location_device.name != location_name:
         device_registry.async_update_device(location_device.id, name=location_name)
 
