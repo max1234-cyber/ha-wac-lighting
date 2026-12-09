@@ -181,10 +181,9 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         await self.async_set_unique_id(location_id)
         self._abort_if_unique_id_configured()
         return self.async_create_entry(
-            # The config entry represents the integration instance, not the
-            # user-facing location. Keep its title generic; the location device
-            # gets its name from CONF_LOCATION_NAME.
-            title="WAC Lighting",
+            # Keep the config entry uniquely identifiable without coupling
+            # its title to the editable Home Assistant location-device name.
+            title=f"WAC Lighting {location_id}",
             data={
                 CONF_LOCATION_ID: location_id,
                 CONF_LOCATION_NAME: self._location_name,
