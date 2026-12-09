@@ -63,14 +63,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             or f"WAC Controller {mac[-5:].replace(':', '')}"
         )
         if hasattr(device_registry, "async_get_or_create_child"):
-            controller_device = device_registry.async_get_or_create_child(
+            device_registry.async_get_or_create_child(
                 config_entry_id=entry.entry_id,
                 parent_device_id=location_device.id,
                 identifiers=identifiers,
                 name=device_name,
             )
         else:
-            controller_device = device_registry.async_get_or_create(
+            device_registry.async_get_or_create(
                 config_entry_id=entry.entry_id,
                 identifiers=identifiers,
                 via_device=location_identifier,
