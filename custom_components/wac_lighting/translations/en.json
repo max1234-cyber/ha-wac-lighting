@@ -3,6 +3,7 @@
     "abort": {
       "already_configured": "This WAC location is already configured.",
       "controller_added": "The controller was added to the existing WAC location.",
+      "controller_already_added": "This controller is already added to this WAC location.",
       "controller_updated": "The existing controller connection was updated.",
       "controller_already_configured": "This controller is already configured under another WAC location.",
       "invalid_mac": "The controller did not provide a valid MAC address.",
