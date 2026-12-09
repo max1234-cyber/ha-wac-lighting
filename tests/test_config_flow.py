@@ -107,6 +107,12 @@ async def test_zeroconf_flow_queries_controller_and_shows_confirmation(hass):
     assert flow._discovery_name == "WAC_CS_6C2A4C"
     assert flow.context["title_placeholders"]["name"] == "WAC_CS_6C2A4C"
 
+    confirmation = await flow.async_step_confirm()
+    assert confirmation["type"] is FlowResultType.FORM
+    assert confirmation["description_placeholders"]["discovery_name"] == "WAC_CS_6C2A4C"
+    assert confirmation["description_placeholders"]["controller_name"] == "West Controller"
+    assert confirmation["description_placeholders"]["location_name"] == "loc-1"
+    assert "location_context" in confirmation["description_placeholders"]
 
 
 async def test_zeroconf_aborts_immediately_when_controller_is_already_added(hass):
