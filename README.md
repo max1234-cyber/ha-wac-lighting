@@ -14,7 +14,7 @@ Each physical controller is added manually using its IP address or hostname. The
 - One child Home Assistant device per physical controller.
 - Fixture lights and WAC group lights belong to the location device.
 - Controller connection diagnostics belong to each controller device.
-- Controller names and areas can be managed through Home Assistant's device registry.
+- Controller names and areas are assigned per physical controller through Home Assistant's discovery confirmation flow and remain editable in the device registry.
 - Controllers can be removed individually from their Home Assistant child-device page. Removing the final controller removes the location integration entry.
 
 ## Configuration
@@ -23,9 +23,9 @@ The setup form asks for only:
 - Controller IP address or hostname.
 - Port (defaults to 80).
 
-The integration queries `POST /device` and derives the immutable location ID and controller MAC. Each controller's stored configuration contains only its MAC identity and network connection details (`host` and `port`). Firmware, protocol version, controller display name, and other metadata are read from the controller at runtime rather than duplicated in config-entry data.
+The integration queries `POST /device` and derives the immutable location ID and controller MAC. Each controller's stored configuration contains its MAC identity, network connection details (`host` and `port`), and the selected Home Assistant name and area. Firmware, protocol version, and other metadata are read from the controller at runtime.
 
-Automatic Zeroconf discovery is disabled. Add each controller manually through **Settings → Devices & services → Add integration → WAC Lighting**.
+Zeroconf discovery is enabled for `_easylink._tcp.local.`. Discovery itself does not contact the advertised device. Home Assistant first presents a discovery confirmation; only after you accept does the integration query `POST /device` to verify the controller identity and location. It then presents the controller name and area form, prefilled with the device name returned by the API.
 
 ## Fixture handling
 
@@ -66,8 +66,8 @@ Polling and control requests are not serialized behind a shared integration lock
 1. Copy `custom_components/wac_lighting` into `/config/custom_components/`.
 2. Restart Home Assistant.
 3. Open **Settings → Devices & services → Add integration → WAC Lighting**.
-4. Enter the controller's IP address or hostname (port 80 by default).
-5. Add other controllers independently. Controllers reporting the same `locationId` join the same location device.
+4. For manual setup, enter the controller's IP address or hostname (port 80 by default). Alternatively, accept a Zeroconf discovery card.
+5. For Zeroconf, confirm discovery first; the integration then queries only `/device` during controller identification and asks you to choose its Home Assistant name and area. Controllers reporting the same `locationId` join the same location device.
 
 ## API debug logging
 
