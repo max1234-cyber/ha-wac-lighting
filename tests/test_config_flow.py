@@ -7,7 +7,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.const import CONF_HOST, CONF_PORT
-from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_USER
+from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_USER, SOURCE_ZEROCONF
+from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -38,10 +39,10 @@ def test_normalise_mac(value, expected):
     assert _normalise_mac(value) == expected
 
 
-async def _start_flow(hass):
+async def _start_flow(hass, source=SOURCE_USER):
     flow = WACLightingConfigFlow()
     flow.hass = hass
-    flow.context = {}
+    flow.context = {"source": source}
     return flow
 
 
@@ -213,7 +214,7 @@ async def test_controller_cannot_be_added_to_another_location(hass):
 
 
 async def test_zeroconf_discovery_queries_once_and_uses_cached_details(hass):
-    flow = await _start_flow(hass)
+    flow = await _start_flow(hass, SOURCE_ZEROCONF)
     discovery = SimpleNamespace(
         ip_address=ip_address("10.1.8.64"),
         port=80,
@@ -426,9 +427,9 @@ async def test_location_unique_id_race_aborts_second_location_creation(hass):
     flow = await _start_flow(hass)
     with patch.object(
         flow, "async_set_unique_id",
-        new=AsyncMock(side_effect=Exception("already_in_progress")),
+        new=AsyncMock(side_effect=AbortFlow("already_in_progress")),
     ) as set_unique_id:
-        with pytest.raises(Exception, match="already_in_progress"):
+        with pytest.raises(AbortFlow, match="already_in_progress"):
             await flow._async_add_controller(
                 "loc-race",
                 "02:00:00:00:00:01",
