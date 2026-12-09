@@ -35,7 +35,7 @@ async def async_setup_entry(
     if parent is None:
         return
     async_add_entities([
-        WACControllerRefreshButton(coordinator, entry, controller, parent.id)
+        WACControllerRefreshButton(coordinator, entry, controller)
         for controller in entry.data[CONF_CONTROLLERS]
     ])
 
@@ -55,7 +55,6 @@ class WACControllerRefreshButton(
         coordinator: WACDataUpdateCoordinator,
         entry: ConfigEntry,
         controller: dict[str, Any],
-        parent_device_id: str,
     ) -> None:
         super().__init__(coordinator)
         self._mac = controller[CONF_MAC]
