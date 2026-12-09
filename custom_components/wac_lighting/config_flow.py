@@ -260,13 +260,11 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if existing_location is not None:
             # Prefer the current device name, including a user rename in HA.
             location_identifier = (DOMAIN, f"location_{self._location_id}")
-            location_device = next(
-                (
-                    device
-                    for device in dr.async_get(self.hass).devices.values()
-                    if location_identifier in device.identifiers
-                ),
-                None,
+            # Device identifiers are unique only within a config entry.
+            # Scope this lookup so an old/stale entry for the same WAC
+            # location cannot supply its previous device name.
+            location_device = dr.async_get(self.hass).async_get_device_by_identifier(
+                location_identifier, existing_location.entry_id
             )
             self._location_name = (
                 location_device.name_by_user or location_device.name
