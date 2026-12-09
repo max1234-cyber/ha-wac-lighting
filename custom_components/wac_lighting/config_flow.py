@@ -37,6 +37,18 @@ def _normalise_mac(value: Any) -> str | None:
     ).upper()
 
 
+def _mac_suffix_from_zeroconf_name(name: str) -> str | None:
+    """Extract the final three MAC octets from a WAC mDNS instance name."""
+    instance_name = name.split(".", 1)[0]
+    match = re.search(
+        r"(?:^|_)([0-9A-Fa-f]{2})_([0-9A-Fa-f]{2})_([0-9A-Fa-f]{2})$",
+        instance_name,
+    )
+    if match is None:
+        return None
+    return "".join(part.upper() for part in match.groups())
+
+
 class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Add controllers to a logical WAC location."""
 
@@ -83,6 +95,20 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, discovery_info: ZeroconfServiceInfo
     ) -> config_entries.ConfigFlowResult:
         """Prepare a meaningful confirmation for a discovered controller."""
+        # The mDNS instance name includes the controller's final three MAC
+        # octets (WAC_CS_XX_XX_XX). Suppress rediscovery before making an
+        # HTTP request to a controller that is already configured.
+        discovered_mac_suffix = _mac_suffix_from_zeroconf_name(
+            discovery_info.name
+        )
+        if discovered_mac_suffix and any(
+            (stored_mac := _normalise_mac(controller.get("mac")))
+            and stored_mac.replace(":", "").endswith(discovered_mac_suffix)
+            for entry in self._async_current_entries()
+            for controller in entry.data.get(CONF_CONTROLLERS, [])
+        ):
+            return self.async_abort(reason="already_configured")
+
         host = str(discovery_info.ip_address)
         port = discovery_info.port or DEFAULT_PORT
         try:
@@ -101,16 +127,6 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if mac is None:
             return self.async_abort(reason="invalid_mac")
 
-        # A config entry represents a location and can contain several
-        # controllers. Only suppress discovery when this physical controller
-        # (identified by MAC) is already part of any configured location.
-        if any(
-            controller.get("mac") == mac
-            for entry in self._async_current_entries()
-            for controller in entry.data.get(CONF_CONTROLLERS, [])
-        ):
-            return self.async_abort(reason="already_configured")
-
         device_name = str(info.get("deviceName") or "").strip()
         if not device_name:
             device_name = f"WAC Controller {mac[-5:].replace(':', '')}"
@@ -127,6 +143,8 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 or location_device.name
                 or location_id
             )
+
+        self.context["title_placeholders"] = {"name": device_name}
 
         self._discovery = {
             CONF_HOST: host,
