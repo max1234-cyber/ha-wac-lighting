@@ -48,13 +48,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         identifiers={location_identifier},
         manufacturer=MANUFACTURER,
         model=MODEL,
-        name=entry.title,
+        name=entry.data.get(CONF_LOCATION_NAME) or entry.title,
     )
 
-    # Keep the integration-provided device name aligned with the config flow's
+    # Keep the integration-provided device name aligned with the configured
     # location name. Home Assistant still gives name_by_user precedence.
-    if location_device.name != entry.title:
-        device_registry.async_update_device(location_device.id, name=entry.title)
+    location_name = entry.data.get(CONF_LOCATION_NAME) or entry.title
+    if location_device.name != location_name:
+        device_registry.async_update_device(location_device.id, name=location_name)
 
     for controller in entry.data[CONF_CONTROLLERS]:
         mac = controller[CONF_MAC]
