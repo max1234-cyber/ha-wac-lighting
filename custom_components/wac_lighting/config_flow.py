@@ -255,11 +255,12 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return self.async_abort(reason="controller_already_configured")
 
         self._discovery_name = advertised_name
-        self.context = {
-            **self.context,
-            "title_placeholders": {"name": advertised_name},
-        }
-        return await self.async_step_confirm()
+
+        # Let Home Assistant show its standard "Name and assign" dialog.
+        # The /device response has already populated the location ID and
+        # controller display name; an integration-specific confirmation form
+        # here would duplicate the name and area fields in that dialog.
+        return await self._add_controller()
 
     async def async_step_confirm(
         self, user_input: dict[str, Any] | None = None
