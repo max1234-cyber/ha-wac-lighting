@@ -13,7 +13,13 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
-from .const import CONF_CONTROLLERS, CONF_LOCATION_ID, DEFAULT_PORT, DOMAIN
+from .const import (
+    CONF_CONTROLLERS,
+    CONF_DEVICE_NAME,
+    CONF_LOCATION_ID,
+    DEFAULT_PORT,
+    DOMAIN,
+)
 from .coordinator import WACApi
 
 _LOGGER = logging.getLogger(__name__)
@@ -181,7 +187,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         }
         device_name = str(info.get("deviceName") or "").strip()
         if device_name:
-            controller["device_name"] = device_name
+            controller[CONF_DEVICE_NAME] = device_name
 
         for entry in self._async_current_entries():
             controllers = entry.data.get(CONF_CONTROLLERS, [])
