@@ -38,7 +38,7 @@ def test_normalise_mac(value, expected):
 async def _start_flow(hass):
     flow = WACLightingConfigFlow()
     flow.hass = hass
-    flow.context = {}
+    flow._context = {}
     return flow
 
 
