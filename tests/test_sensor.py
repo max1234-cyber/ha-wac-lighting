@@ -185,8 +185,8 @@ async def test_diagnostics_map_fields_from_actual_nested_device_response(hass):
     assert sensors["firmware_version"].extra_state_attributes["api_field"] == "iotmVer"
     assert sensors["protocol_version"].native_value == "2.00"
     assert sensors["protocol_version"].extra_state_attributes["api_field"] == "restVer"
-    assert sensors["hardware_version"].native_value == "strutHw"
-    assert sensors["hardware_version"].extra_state_attributes["api_field"] == "builtFor"
+    assert sensors["hardware_version"].native_value == "05.23"
+    assert sensors["hardware_version"].extra_state_attributes["api_field"] == "systemSpecificParams.panelVer"
     assert sensors["model"].native_value == "colorscaping"
     assert sensors["model"].extra_state_attributes["api_field"] == "systemType"
 
