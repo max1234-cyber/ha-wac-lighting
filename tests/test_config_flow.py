@@ -233,6 +233,7 @@ async def test_zeroconf_discovery_queries_once_and_uses_cached_details(hass):
         discovered = await flow.async_step_zeroconf(discovery)
         assert discovered["type"] is FlowResultType.FORM
         assert discovered["step_id"] == "confirm"
+        assert flow.context["title_placeholders"] == {"name": "East Controller"}
         assert discovered["description_placeholders"] == {
             "name": "East Controller",
             "location": "loc-1",
