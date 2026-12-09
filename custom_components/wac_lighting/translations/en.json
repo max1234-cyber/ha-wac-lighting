@@ -16,8 +16,8 @@
     },
     "step": {
       "confirm": {
-        "description": "A WAC Lighting controller was discovered on your network. Confirm to query its identity and continue setup.",
-        "title": "Discovered WAC controller"
+        "title": "Add WAC controller",
+        "description": "Add controller {name} to WAC location {location}?"
       },
       "user": {
         "description": "Enter the controller's IP address or hostname. Its location ID and hardware identity are read automatically from the controller.",
