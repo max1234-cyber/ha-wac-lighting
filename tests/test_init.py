@@ -269,8 +269,15 @@ async def test_remove_last_controller_removes_location_config_entry(hass):
     remove.assert_awaited_once_with(entry.entry_id)
 
 
-async def test_location_parent_device_cannot_be_removed_as_controller(hass):
+async def test_remove_location_removes_entire_config_entry_and_all_controllers(hass):
     entry = _entry()
+    entry.data[CONF_CONTROLLERS].append({
+        CONF_HOST: "10.1.8.65",
+        CONF_PORT: 80,
+        CONF_MAC: "08:A6:F7:6C:2A:4D",
+        CONF_NAME: "Pool Controller",
+        CONF_FIRMWARE_VERSION: "01.04.0196",
+    })
     entry.add_to_hass(hass)
     registry = dr.async_get(hass)
     location = registry.async_get_or_create(
@@ -279,4 +286,7 @@ async def test_location_parent_device_cannot_be_removed_as_controller(hass):
         name="WAC Garden",
     )
 
-    assert not await async_remove_config_entry_device(hass, entry, location)
+    with patch.object(hass.config_entries, "async_remove") as remove:
+        assert await async_remove_config_entry_device(hass, entry, location)
+
+    remove.assert_awaited_once_with(entry.entry_id)
