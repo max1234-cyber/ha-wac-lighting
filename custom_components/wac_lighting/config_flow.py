@@ -79,7 +79,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Create a discovery card without contacting the discovered device."""
         host = str(discovery_info.ip_address)
         port = discovery_info.port or DEFAULT_PORT
-        discovery_name = str(discovery_info.name).rstrip(".")
+        discovery_name = str(discovery_info.name).split(".", 1)[0]
         # Use mDNS identity only to deduplicate pending discovery flows. The
         # controller's hardware identity is obtained only after user consent.
         await self.async_set_unique_id(f"zeroconf_{discovery_name}")
