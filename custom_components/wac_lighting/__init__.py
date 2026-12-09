@@ -57,7 +57,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Use the live /device deviceName as the initial HA device name.
         # HA's device registry preserves a user-customized name_by_user.
         device_name = (
-            controller.get("name")
+            controller.get("device_name")
             or coordinator.controller_info.get(mac, {}).get("deviceName")
             or f"WAC Controller {mac[-5:].replace(':', '')}"
         )
