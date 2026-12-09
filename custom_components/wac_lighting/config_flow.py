@@ -85,10 +85,6 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Prepare a meaningful confirmation for a discovered controller."""
         host = str(discovery_info.ip_address)
         port = discovery_info.port or DEFAULT_PORT
-        # Keep the complete mDNS service name as the discovery-flow identity.
-        await self.async_set_unique_id(str(discovery_info.name))
-        self._abort_if_unique_id_configured()
-
         try:
             info = await self._async_read_device_info(host, port)
         except HomeAssistantError as err:
@@ -104,6 +100,16 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="missing_location_id")
         if mac is None:
             return self.async_abort(reason="invalid_mac")
+
+        # A config entry represents a location and can contain several
+        # controllers. Only suppress discovery when this physical controller
+        # (identified by MAC) is already part of any configured location.
+        if any(
+            controller.get("mac") == mac
+            for entry in self._async_current_entries()
+            for controller in entry.data.get(CONF_CONTROLLERS, [])
+        ):
+            return self.async_abort(reason="already_configured")
 
         device_name = str(info.get("deviceName") or "").strip()
         if not device_name:
