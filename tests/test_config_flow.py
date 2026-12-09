@@ -54,14 +54,14 @@ async def test_manual_setup_creates_location_with_minimal_controller_data(hass):
             "result": 0,
             "locationId": "loc-1",
             "staMac": "02-00-00-00-00-01",
-            "deviceName": "East Controller",
-            "firmwareVersion": "01.04.0196",
+            "deviceName": "WAC_CS_00_00_01",
+            "firmwareVersion": "99.99.9999",
         }),
     ), patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
         flow, "_abort_if_unique_id_configured"
     ):
         result = await flow.async_step_user({
-            CONF_HOST: "10.1.8.64",
+            CONF_HOST: "192.0.2.10",
             CONF_PORT: 80,
         })
 
@@ -71,9 +71,9 @@ async def test_manual_setup_creates_location_with_minimal_controller_data(hass):
         CONF_LOCATION_ID: "loc-1",
         CONF_CONTROLLERS: [{
             "mac": "02:00:00:00:00:01",
-            "host": "10.1.8.64",
+            "host": "192.0.2.10",
             "port": 80,
-            "device_name": "East Controller",
+            "device_name": "WAC_CS_00_00_01",
         }],
     }
 
@@ -94,7 +94,7 @@ async def test_setup_rejects_missing_location_id(hass):
         WACApi, "read_device_info",
         new=AsyncMock(return_value={"result": 0, "staMac": "02:00:00:00:00:01"}),
     ):
-        result = await flow.async_step_user({CONF_HOST: "10.1.8.64", CONF_PORT: 80})
+        result = await flow.async_step_user({CONF_HOST: "192.0.2.10", CONF_PORT: 80})
     assert result["type"] is FlowResultType.FORM
     assert result["errors"]["base"] == "missing_location_id"
 
@@ -108,7 +108,7 @@ async def test_setup_requires_api_station_mac_without_fallback(hass):
             "mac": "02:00:00:00:00:01",
         }),
     ):
-        result = await flow.async_step_user({CONF_HOST: "10.1.8.64", CONF_PORT: 80})
+        result = await flow.async_step_user({CONF_HOST: "192.0.2.10", CONF_PORT: 80})
     assert result["type"] is FlowResultType.FORM
     assert result["errors"]["base"] == "invalid_mac"
 
@@ -120,8 +120,8 @@ async def test_add_second_controller_to_existing_location(hass):
         data={
             CONF_LOCATION_ID: "loc-1",
             CONF_CONTROLLERS: [{
-                "mac": "08:A6:F7:6C:2A:80",
-                "host": "10.1.8.63",
+                "mac": "02:00:00:00:00:02",
+                "host": "192.0.2.11",
                 "port": 80,
             }],
         },
@@ -138,14 +138,14 @@ async def test_add_second_controller_to_existing_location(hass):
     ), patch.object(
         hass.config_entries, "async_reload", new=AsyncMock(return_value=True)
     ):
-        result = await flow.async_step_user({CONF_HOST: "10.1.8.64", CONF_PORT: 80})
+        result = await flow.async_step_user({CONF_HOST: "192.0.2.10", CONF_PORT: 80})
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "controller_added"
     assert len(existing.data[CONF_CONTROLLERS]) == 2
     assert existing.data[CONF_CONTROLLERS][1] == {
         "mac": "02:00:00:00:00:01",
-        "host": "10.1.8.64",
+        "host": "192.0.2.10",
         "port": 80,
     }
 
@@ -158,7 +158,7 @@ async def test_existing_controller_updates_connection(hass):
             CONF_LOCATION_ID: "loc-1",
             CONF_CONTROLLERS: [{
                 "mac": "02:00:00:00:00:01",
-                "host": "10.1.8.63",
+                "host": "192.0.2.11",
                 "port": 80,
             }],
         },
@@ -175,11 +175,11 @@ async def test_existing_controller_updates_connection(hass):
     ), patch.object(
         hass.config_entries, "async_reload", new=AsyncMock(return_value=True)
     ):
-        result = await flow.async_step_user({CONF_HOST: "10.1.8.64", CONF_PORT: 8080})
+        result = await flow.async_step_user({CONF_HOST: "192.0.2.10", CONF_PORT: 8080})
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "controller_updated"
-    assert existing.data[CONF_CONTROLLERS][0]["host"] == "10.1.8.64"
+    assert existing.data[CONF_CONTROLLERS][0]["host"] == "192.0.2.10"
     assert existing.data[CONF_CONTROLLERS][0]["port"] == 8080
 
 
@@ -191,7 +191,7 @@ async def test_controller_cannot_be_added_to_another_location(hass):
             CONF_LOCATION_ID: "loc-1",
             CONF_CONTROLLERS: [{
                 "mac": "02:00:00:00:00:01",
-                "host": "10.1.8.63",
+                "host": "192.0.2.11",
                 "port": 80,
             }],
         },
@@ -206,7 +206,7 @@ async def test_controller_cannot_be_added_to_another_location(hass):
             "staMac": "02:00:00:00:00:01",
         }),
     ):
-        result = await flow.async_step_user({CONF_HOST: "10.1.8.64", CONF_PORT: 80})
+        result = await flow.async_step_user({CONF_HOST: "192.0.2.10", CONF_PORT: 80})
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "controller_already_configured"
@@ -215,7 +215,7 @@ async def test_controller_cannot_be_added_to_another_location(hass):
 async def test_zeroconf_discovery_queries_once_and_uses_cached_details(hass):
     flow = await _start_flow(hass, SOURCE_ZEROCONF)
     discovery = SimpleNamespace(
-        ip_address=ip_address("10.1.8.64"),
+        ip_address=ip_address("192.0.2.10"),
         port=80,
         name="WAC_CS_00_00_01._easylink._tcp.local.",
         properties={"MAC": "02:00:00:00:00:01"},
@@ -227,15 +227,15 @@ async def test_zeroconf_discovery_queries_once_and_uses_cached_details(hass):
             "result": 0,
             "locationId": "loc-1",
             "staMac": "02:00:00:00:00:01",
-            "deviceName": "East Controller",
+            "deviceName": "WAC_CS_00_00_01",
         }),
     ) as read_device_info:
         discovered = await flow.async_step_zeroconf(discovery)
         assert discovered["type"] is FlowResultType.FORM
         assert discovered["step_id"] == "confirm"
-        assert flow.context["title_placeholders"] == {"name": "East Controller"}
+        assert flow.context["title_placeholders"] == {"name": "WAC_CS_00_00_01"}
         assert discovered["description_placeholders"] == {
-            "name": "East Controller",
+            "name": "WAC_CS_00_00_01",
             "location": "loc-1",
         }
         read_device_info.assert_awaited_once()
@@ -244,7 +244,7 @@ async def test_zeroconf_discovery_queries_once_and_uses_cached_details(hass):
         assert result["type"] is FlowResultType.CREATE_ENTRY
         assert result["title"] == "loc-1"
         assert flow.unique_id == "loc-1"
-        assert result["data"][CONF_CONTROLLERS][0]["device_name"] == "East Controller"
+        assert result["data"][CONF_CONTROLLERS][0]["device_name"] == "WAC_CS_00_00_01"
         read_device_info.assert_awaited_once()
 
 async def test_zeroconf_adds_second_controller_to_existing_location(hass):
@@ -254,8 +254,8 @@ async def test_zeroconf_adds_second_controller_to_existing_location(hass):
         data={
             CONF_LOCATION_ID: "loc-1",
             CONF_CONTROLLERS: [{
-                "mac": "08:A6:F7:6C:2A:80",
-                "host": "10.1.8.63",
+                "mac": "02:00:00:00:00:02",
+                "host": "192.0.2.11",
                 "port": 80,
             }],
         },
@@ -264,7 +264,7 @@ async def test_zeroconf_adds_second_controller_to_existing_location(hass):
     existing.add_to_hass(hass)
     flow = await _start_flow(hass, SOURCE_ZEROCONF)
     discovery = SimpleNamespace(
-        ip_address=ip_address("10.1.8.64"),
+        ip_address=ip_address("192.0.2.10"),
         port=80,
         name="WAC_CS_00_00_01._easylink._tcp.local.",
         properties={"MAC": "02:00:00:00:00:01"},
@@ -278,7 +278,7 @@ async def test_zeroconf_adds_second_controller_to_existing_location(hass):
             "result": 0,
             "locationId": "loc-1",
             "staMac": "02:00:00:00:00:01",
-            "deviceName": "East Controller",
+            "deviceName": "WAC_CS_00_00_01",
         }),
     ) as read_device_info, patch.object(
         hass.config_entries, "async_reload", new=AsyncMock(return_value=True)
@@ -292,9 +292,9 @@ async def test_zeroconf_adds_second_controller_to_existing_location(hass):
     assert len(existing.data[CONF_CONTROLLERS]) == 2
     assert existing.data[CONF_CONTROLLERS][1] == {
         "mac": "02:00:00:00:00:01",
-        "host": "10.1.8.64",
+        "host": "192.0.2.10",
         "port": 80,
-        "device_name": "East Controller",
+        "device_name": "WAC_CS_00_00_01",
     }
     read_device_info.assert_awaited_once()
 
@@ -307,7 +307,7 @@ async def test_zeroconf_suppresses_controller_already_in_location(hass):
             CONF_LOCATION_ID: "loc-1",
             CONF_CONTROLLERS: [{
                 "mac": "02:00:00:00:00:01",
-                "host": "10.1.8.63",
+                "host": "192.0.2.11",
                 "port": 80,
             }],
         },
@@ -316,7 +316,7 @@ async def test_zeroconf_suppresses_controller_already_in_location(hass):
     existing.add_to_hass(hass)
     flow = await _start_flow(hass)
     discovery = SimpleNamespace(
-        ip_address=ip_address("10.1.8.64"),
+        ip_address=ip_address("192.0.2.10"),
         port=80,
         name="WAC_CS_00_00_01._easylink._tcp.local.",
         properties={"MAC": "02:00:00:00:00:01"},
@@ -346,7 +346,7 @@ async def test_zeroconf_ignored_mac_is_suppressed_before_api_call(hass):
     ignored.add_to_hass(hass)
     flow = await _start_flow(hass, SOURCE_ZEROCONF)
     discovery = SimpleNamespace(
-        ip_address=ip_address("10.1.8.64"),
+        ip_address=ip_address("192.0.2.10"),
         port=80,
         name="WAC_CS_00_00_01._easylink._tcp.local.",
         properties={"MAC": "02-00-00-00-00-01"},
@@ -382,7 +382,7 @@ async def test_manual_setup_removes_matching_ignored_mac(hass):
     ), patch.object(
         hass.config_entries, "async_reload", new=AsyncMock(return_value=True)
     ):
-        result = await flow.async_step_user({CONF_HOST: "10.1.8.64", CONF_PORT: 80})
+        result = await flow.async_step_user({CONF_HOST: "192.0.2.10", CONF_PORT: 80})
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert hass.config_entries.async_get_entry(ignored.entry_id) is None
@@ -398,7 +398,7 @@ async def test_controller_mac_normalization_prevents_duplicate_record(hass):
             CONF_LOCATION_ID: "loc-1",
             CONF_CONTROLLERS: [{
                 "mac": "02-00-00-00-00-01",
-                "host": "10.1.8.63",
+                "host": "192.0.2.11",
                 "port": 80,
             }],
         },
@@ -415,7 +415,7 @@ async def test_controller_mac_normalization_prevents_duplicate_record(hass):
     ), patch.object(
         hass.config_entries, "async_reload", new=AsyncMock(return_value=True)
     ):
-        result = await flow.async_step_user({CONF_HOST: "10.1.8.64", CONF_PORT: 8080})
+        result = await flow.async_step_user({CONF_HOST: "192.0.2.10", CONF_PORT: 8080})
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "controller_updated"
@@ -433,9 +433,9 @@ async def test_location_unique_id_race_aborts_second_location_creation(hass):
             await flow._async_add_controller(
                 "loc-race",
                 "02:00:00:00:00:01",
-                "10.1.8.64",
+                "192.0.2.10",
                 80,
-                {"deviceName": "East Controller"},
+                {"deviceName": "WAC_CS_00_00_01"},
             )
     set_unique_id.assert_awaited_once_with("loc-race")
 
@@ -452,7 +452,7 @@ async def test_unignored_controller_can_be_discovered_again(hass):
 
     flow = await _start_flow(hass, SOURCE_ZEROCONF)
     discovery = SimpleNamespace(
-        ip_address=ip_address("10.1.8.64"),
+        ip_address=ip_address("192.0.2.10"),
         port=80,
         name="WAC_CS_00_00_01._easylink._tcp.local.",
         properties={"MAC": "02:00:00:00:00:01"},
@@ -463,7 +463,7 @@ async def test_unignored_controller_can_be_discovered_again(hass):
             "result": 0,
             "locationId": "loc-1",
             "staMac": "02:00:00:00:00:01",
-            "deviceName": "East Controller",
+            "deviceName": "WAC_CS_00_00_01",
         }),
     ) as read_device_info:
         result = await flow.async_step_zeroconf(discovery)

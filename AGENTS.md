@@ -15,6 +15,7 @@ When working in a Home Assistant or Open Home Foundation repository, also follow
 - Do not ask whether the user has backups before making routine repository changes.
 - Prefer Home Assistant public APIs. Do not mutate immutable/read-only context views or rely on deprecated/private helpers.
 - Keep API calls local to the WAC controller. Do not add cloud dependencies.
+- Never put real or potentially personally identifiable or environment-specific values in source code or tests, including API request/response examples, fixtures, snapshots, logs, and documentation. Use clearly synthetic MAC addresses, IP addresses, device names, location IDs, firmware versions, and other values instead; do not copy values from a user's actual controller or network.
 
 ## Established design decisions
 
