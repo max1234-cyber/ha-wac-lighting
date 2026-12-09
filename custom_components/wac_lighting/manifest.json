@@ -12,5 +12,9 @@
   "version": "0.5.2",
   "zeroconf": [
     "_easylink._tcp.local."
+  ],
+  "issue_tracker": "https://github.com/max1234-cyber/ha-wac-lighting/issues",
+  "categories": [
+    "lighting.lighting_systems"
   ]
 }
