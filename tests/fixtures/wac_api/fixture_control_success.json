@@ -1,0 +1,13 @@
+{
+  "action": 4,
+  "state": {
+    "status": false,
+    "level": 6017,
+    "online": true,
+    "mode": 4,
+    "colormode": "DIM",
+    "requestedMode": 1
+  },
+  "staMac": "02:00:00:00:00:01",
+  "result": "0"
+}

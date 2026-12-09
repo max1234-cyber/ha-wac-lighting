@@ -1,0 +1,12 @@
+"""Constants for the WAC Lighting integration."""
+DOMAIN = "wac_lighting"
+CONF_HOST = "host"
+CONF_PORT = "port"
+CONF_MAC = "mac"
+CONF_LOCATION_ID = "location_id"
+CONF_CONTROLLERS = "controllers"
+CONF_DEVICE_NAME = "device_name"
+MANUFACTURER = "WAC Lighting"
+MODEL = "ColorScaping Installation"
+CONTROLLER_MODEL = "ColorScaping Transformer"
+DEFAULT_PORT = 80

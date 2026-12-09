@@ -1,0 +1,41 @@
+{
+  "result": 0,
+  "fixture": [
+    {
+      "addr": 4101,
+      "name": "Pathway dimmer",
+      "type": 0,
+      "state": {
+        "online": true,
+        "status": true,
+        "level": 6400
+      }
+    },
+    {
+      "addr": 4102,
+      "name": "Accent RGBW",
+      "type": 2,
+      "state": {
+        "online": true,
+        "status": true,
+        "level": 5200,
+        "colormode": "RGB",
+        "red": 180,
+        "green": 35,
+        "blue": 210
+      }
+    },
+    {
+      "addr": 4103,
+      "name": "Warm white",
+      "type": 1,
+      "state": {
+        "online": false,
+        "status": false,
+        "level": 0,
+        "colormode": "CCT",
+        "colorTempLevel": 5
+      }
+    }
+  ]
+}

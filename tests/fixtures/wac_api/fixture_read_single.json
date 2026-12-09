@@ -1,0 +1,9 @@
+{
+  "result": 0,
+  "addr": 4101,
+  "state": {
+    "online": true,
+    "status": true,
+    "level": 6400
+  }
+}

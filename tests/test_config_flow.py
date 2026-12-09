@@ -1,0 +1,296 @@
+"""Tests for the simplified WAC location config flow."""
+from __future__ import annotations
+
+from ipaddress import ip_address
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.wac_lighting.config_flow import (
+    WACLightingConfigFlow,
+    _normalise_mac,
+)
+from custom_components.wac_lighting.const import (
+    CONF_CONTROLLERS,
+    CONF_LOCATION_ID,
+    DOMAIN,
+)
+from custom_components.wac_lighting.coordinator import WACApi
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("02:00:00:00:00:01", "02:00:00:00:00:01"),
+        ("02-00-00-00-00-01", "02:00:00:00:00:01"),
+        ("0200.0000.0001", "02:00:00:00:00:01"),
+        ("invalid", None),
+        ("12345678901", None),
+        (None, None),
+    ],
+)
+def test_normalise_mac(value, expected):
+    assert _normalise_mac(value) == expected
+
+
+async def _start_flow(hass):
+    flow = WACLightingConfigFlow()
+    flow.hass = hass
+    flow._context = {}
+    return flow
+
+
+async def test_manual_setup_creates_location_with_minimal_controller_data(hass):
+    flow = await _start_flow(hass)
+    with patch.object(
+        WACApi,
+        "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0,
+            "locationId": "loc-1",
+            "staMac": "02-00-00-00-00-01",
+            "deviceName": "East Controller",
+            "firmwareVersion": "01.04.0196",
+        }),
+    ), patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
+        flow, "_abort_if_unique_id_configured"
+    ):
+        result = await flow.async_step_user({
+            CONF_HOST: "10.1.8.64",
+            CONF_PORT: 80,
+        })
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "loc-1"
+    assert result["data"] == {
+        CONF_LOCATION_ID: "loc-1",
+        CONF_CONTROLLERS: [{
+            "mac": "02:00:00:00:00:01",
+            "host": "10.1.8.64",
+            "port": 80,
+            "device_name": "East Controller",
+        }],
+    }
+
+
+async def test_setup_form_only_requests_host_and_port(hass):
+    flow = await _start_flow(hass)
+    result = await flow.async_step_user()
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    assert {key.schema for key in result["data_schema"].schema} == {
+        CONF_HOST, CONF_PORT
+    }
+
+
+async def test_setup_rejects_missing_location_id(hass):
+    flow = await _start_flow(hass)
+    with patch.object(
+        WACApi, "read_device_info",
+        new=AsyncMock(return_value={"result": 0, "staMac": "02:00:00:00:00:01"}),
+    ):
+        result = await flow.async_step_user({CONF_HOST: "10.1.8.64", CONF_PORT: 80})
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"]["base"] == "missing_location_id"
+
+
+async def test_setup_requires_api_station_mac_without_fallback(hass):
+    flow = await _start_flow(hass)
+    with patch.object(
+        WACApi, "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0, "locationId": "loc-1",
+            "mac": "02:00:00:00:00:01",
+        }),
+    ):
+        result = await flow.async_step_user({CONF_HOST: "10.1.8.64", CONF_PORT: 80})
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"]["base"] == "invalid_mac"
+
+
+async def test_add_second_controller_to_existing_location(hass):
+    existing = MockConfigEntry(
+        domain=DOMAIN,
+        title="WAC Lighting loc-1",
+        data={
+            CONF_LOCATION_ID: "loc-1",
+            CONF_CONTROLLERS: [{
+                "mac": "08:A6:F7:6C:2A:80",
+                "host": "10.1.8.63",
+                "port": 80,
+            }],
+        },
+        version=1,
+    )
+    existing.add_to_hass(hass)
+    flow = await _start_flow(hass)
+    with patch.object(
+        WACApi, "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0, "locationId": "loc-1",
+            "staMac": "02:00:00:00:00:01",
+        }),
+    ), patch.object(
+        hass.config_entries, "async_reload", new=AsyncMock(return_value=True)
+    ):
+        result = await flow.async_step_user({CONF_HOST: "10.1.8.64", CONF_PORT: 80})
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "controller_added"
+    assert len(existing.data[CONF_CONTROLLERS]) == 2
+    assert existing.data[CONF_CONTROLLERS][1] == {
+        "mac": "02:00:00:00:00:01",
+        "host": "10.1.8.64",
+        "port": 80,
+    }
+
+
+async def test_existing_controller_updates_connection(hass):
+    existing = MockConfigEntry(
+        domain=DOMAIN,
+        title="WAC Lighting loc-1",
+        data={
+            CONF_LOCATION_ID: "loc-1",
+            CONF_CONTROLLERS: [{
+                "mac": "02:00:00:00:00:01",
+                "host": "10.1.8.63",
+                "port": 80,
+            }],
+        },
+        version=1,
+    )
+    existing.add_to_hass(hass)
+    flow = await _start_flow(hass)
+    with patch.object(
+        WACApi, "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0, "locationId": "loc-1",
+            "staMac": "02:00:00:00:00:01",
+        }),
+    ), patch.object(
+        hass.config_entries, "async_reload", new=AsyncMock(return_value=True)
+    ):
+        result = await flow.async_step_user({CONF_HOST: "10.1.8.64", CONF_PORT: 8080})
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "controller_updated"
+    assert existing.data[CONF_CONTROLLERS][0]["host"] == "10.1.8.64"
+    assert existing.data[CONF_CONTROLLERS][0]["port"] == 8080
+
+
+async def test_controller_cannot_be_added_to_another_location(hass):
+    existing = MockConfigEntry(
+        domain=DOMAIN,
+        title="WAC Lighting loc-1",
+        data={
+            CONF_LOCATION_ID: "loc-1",
+            CONF_CONTROLLERS: [{
+                "mac": "02:00:00:00:00:01",
+                "host": "10.1.8.63",
+                "port": 80,
+            }],
+        },
+        version=1,
+    )
+    existing.add_to_hass(hass)
+    flow = await _start_flow(hass)
+    with patch.object(
+        WACApi, "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0, "locationId": "loc-2",
+            "staMac": "02:00:00:00:00:01",
+        }),
+    ):
+        result = await flow.async_step_user({CONF_HOST: "10.1.8.64", CONF_PORT: 80})
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "controller_already_configured"
+
+
+async def test_zeroconf_discovery_queries_once_and_uses_cached_details(hass):
+    flow = await _start_flow(hass)
+    discovery = SimpleNamespace(
+        ip_address=ip_address("10.1.8.64"),
+        port=80,
+        name="WAC-Controller._easylink._tcp.local.",
+    )
+    with patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
+        flow, "_abort_if_unique_id_configured"
+    ), patch.object(
+        WACApi,
+        "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0,
+            "locationId": "loc-1",
+            "staMac": "02:00:00:00:00:01",
+            "deviceName": "East Controller",
+        }),
+    ) as read_device_info:
+        discovered = await flow.async_step_zeroconf(discovery)
+        assert discovered["type"] is FlowResultType.FORM
+        assert discovered["step_id"] == "confirm"
+        assert discovered["description_placeholders"] == {
+            "name": "East Controller",
+            "location": "loc-1",
+        }
+        read_device_info.assert_awaited_once()
+
+        result = await flow.async_step_confirm({})
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        assert result["title"] == "loc-1"
+        assert result["data"][CONF_CONTROLLERS][0]["device_name"] == "East Controller"
+        read_device_info.assert_awaited_once()
+
+async def test_zeroconf_adds_second_controller_to_existing_location(hass):
+    existing = MockConfigEntry(
+        domain=DOMAIN,
+        title="loc-1",
+        data={
+            CONF_LOCATION_ID: "loc-1",
+            CONF_CONTROLLERS: [{
+                "mac": "08:A6:F7:6C:2A:80",
+                "host": "10.1.8.63",
+                "port": 80,
+            }],
+        },
+        version=1,
+    )
+    existing.add_to_hass(hass)
+    flow = await _start_flow(hass)
+    discovery = SimpleNamespace(
+        ip_address=ip_address("10.1.8.64"),
+        port=80,
+        name="WAC-Controller._easylink._tcp.local.",
+    )
+    with patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
+        flow, "_abort_if_unique_id_configured"
+    ), patch.object(
+        WACApi,
+        "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0,
+            "locationId": "loc-1",
+            "staMac": "02:00:00:00:00:01",
+            "deviceName": "East Controller",
+        }),
+    ) as read_device_info, patch.object(
+        hass.config_entries, "async_reload", new=AsyncMock(return_value=True)
+    ):
+        discovered = await flow.async_step_zeroconf(discovery)
+        assert discovered["step_id"] == "confirm"
+        result = await flow.async_step_confirm({})
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "controller_added"
+    assert len(existing.data[CONF_CONTROLLERS]) == 2
+    assert existing.data[CONF_CONTROLLERS][1] == {
+        "mac": "02:00:00:00:00:01",
+        "host": "10.1.8.64",
+        "port": 80,
+        "device_name": "East Controller",
+    }
+    read_device_info.assert_awaited_once()

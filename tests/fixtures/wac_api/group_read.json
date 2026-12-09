@@ -1,0 +1,10 @@
+{
+  "result": 0,
+  "group": [
+    {
+      "addr": 4201,
+      "name": "Front beds",
+      "fixture": [4101, 4102]
+    }
+  ]
+}
