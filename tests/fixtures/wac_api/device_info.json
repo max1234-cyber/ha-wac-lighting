@@ -1,4 +1,7 @@
 {
   "result": 0,
-  "deviceName": "Sample Garden Controller"
+  "locationId": "sample-location",
+  "staMac": "08:A6:F7:6C:2A:4C",
+  "deviceName": "Sample Garden Controller",
+  "firmwareVersion": "01.04.0196"
 }
