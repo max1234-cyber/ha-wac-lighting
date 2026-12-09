@@ -174,8 +174,10 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             "mac": mac,
             "host": host,
             "port": port,
-            "device_name": str(info.get("deviceName") or "").strip(),
         }
+        device_name = str(info.get("deviceName") or "").strip()
+        if device_name:
+            controller["device_name"] = device_name
         if name:
             controller["name"] = name
         if area_id:
