@@ -1,8 +1,8 @@
 """Tests for the simplified WAC location config flow."""
 from __future__ import annotations
 
-from types import SimpleNamespace
 from ipaddress import ip_address
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
