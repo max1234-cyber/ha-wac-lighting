@@ -30,8 +30,11 @@ Before changing this integration, read this file in full. Treat the established 
 ### Discovery and API-call behavior
 
 - Zeroconf rediscovery must not query `/device` just to determine whether an already-configured controller has reappeared.
-- The WAC mDNS instance name is `WAC_CS_XX_XX_XX`; its final three hexadecimal octets correspond to the final three octets of the controller MAC address. Compare this suffix with stored controller MAC addresses before making an HTTP request.
-- If the mDNS instance name does not match this known pattern, do not guess a MAC. Continue through the normal discovery flow and query `/device` only as part of configuring a controller.
+- WAC Zeroconf advertises the full controller MAC in `discovery_info.properties["MAC"]`. Normalize and use this MAC as the discovery flow unique ID before querying `/device`.
+- Let Home Assistant's normal unique-ID handling suppress ignored discoveries and duplicate in-progress discovery flows. Do not infer controller identity from the mDNS instance-name suffix.
+- After discovery confirmation, switch the flow unique ID to `locationId` only when creating a new location entry; keep the cached controller MAC as the physical-controller identity. Check for an existing/in-progress location flow before creating the entry.
+- Manual setup may intentionally recover an ignored controller. Remove the matching `SOURCE_IGNORE` entry before proceeding so it cannot leave stale discovery suppression behind.
+- Normalize stored controller MACs before comparing or updating them so formatting differences cannot create duplicate controller records.
 - A new controller in an existing location must remain discoverable and addable. Do not abort merely because its location already has a config entry.
 - After confirmation, use `/device` `staMac` for physical-controller identity and `locationId` to associate the controller with the correct location.
 - Manual setup queries `/device` after the user submits the host and port.
