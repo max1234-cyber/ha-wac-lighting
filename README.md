@@ -1,77 +1,70 @@
 # WAC Lighting for Home Assistant
 
-An unofficial Home Assistant integration for WAC Lighting ColorScaping transformers.
+An unofficial local integration for WAC Lighting ColorScaping controllers.
 
-> **Unofficial project:** This repository is independently developed and is not affiliated with, endorsed by, sponsored by, or otherwise associated with WAC Lighting or WAC Group. WAC Lighting and related names and marks are the property of their respective owners.
+> **Unofficial project:** This integration is independently developed and is not affiliated with, endorsed by, sponsored by, or otherwise associated with WAC Lighting or WAC Group. WAC Lighting and related names and marks are the property of their respective owners.
 
-## Architecture
+## 1. Installation
 
-The integration models a WAC **location** as one Home Assistant logical device. A location is identified by the `locationId` returned by the controller's `POST /device` query.
+### Manual installation
 
-Each physical controller is added manually using its IP address or hostname. The integration reads the controller's station MAC (`staMac`) and location ID from `/device`. Controllers reporting the same location ID are added under the existing location device; controllers with a different location ID create a separate location.
+1. Download or clone this repository.
+2. Copy the `custom_components/wac_lighting` folder into your Home Assistant `/config/custom_components/` directory. The resulting path should be `/config/custom_components/wac_lighting/`.
+3. Restart Home Assistant.
+4. Go to **Settings → Devices & services → Add integration** and search for **WAC Lighting**.
 
-- One logical Home Assistant device per WAC location.
-- One child Home Assistant device per physical controller.
-- Fixture lights and WAC group lights belong to the location device.
-- Controller connection diagnostics belong to each controller device.
-- Controller names and areas are assigned per physical controller through Home Assistant's discovery confirmation flow and remain editable in the device registry.
-- Controllers can be removed individually from their Home Assistant child-device page. Removing the final controller removes the location integration entry.
+### Add a controller
 
-## Configuration
+You can add a controller in either of two ways:
 
-The setup form asks for only:
-- Controller IP address or hostname.
-- Port (defaults to 80).
+- **Automatic discovery:** When Home Assistant discovers a WAC controller on the local network, select its discovery card and confirm that you want to configure it.
+- **Manual setup:** Choose WAC Lighting from **Add integration** and enter the controller's IP address or hostname (port 80 by default).
 
-The integration queries `POST /device` and derives the immutable location ID and controller MAC. Each controller's stored configuration contains its MAC identity, network connection details (`host` and `port`), and the selected Home Assistant name and area. Firmware, protocol version, and other metadata are read from the controller at runtime.
+After you confirm a discovered controller—or submit the manual connection details—the integration queries the controller's `/device` endpoint. It uses the returned `staMac` as the controller identity, `locationId` to associate controllers belonging to the same installation, and `deviceName` as the suggested Home Assistant device name. You can edit the name and select an area during setup.
 
-Zeroconf discovery is enabled for `_easylink._tcp.local.`. Discovery itself does not contact the advertised device. Home Assistant first presents a discovery confirmation; only after you accept does the integration query `POST /device` to verify the controller identity and location. It then presents the controller name and area form, prefilled with the device name returned by the API.
+Discovery itself does not make an HTTP request to the discovered address. The controller is queried only after you choose to configure it.
 
-## Fixture handling
+To add another controller, repeat the process. If it reports the same `locationId`, it is added to the existing location. A different `locationId` creates a separate location.
 
-| Type | WAC fixture type | Home Assistant handling |
-| ---: | --- | --- |
-| 0 | Single Color Dimmable Light | On/off and brightness |
-| 1 | Tunable White Dimmable Light | On/off, brightness, color temperature |
-| 2 | RGBW Dimmable Light | On/off, brightness, RGB and color temperature |
-| 3 | Motorized Trackhead – Single Color Dimmable Light | On/off and brightness |
-| 6 | ELV Single Color Dimmable Light | On/off and brightness |
-| 14 | Low power decorative light | On/off, brightness, color temperature |
-| 15 | High power decorative light | On/off, brightness, color temperature |
+## 2. Features
 
-Wall stations, controllers, and fans are not exposed as lights. User-created WAC groups are exposed as light entities with the `mdi:lightbulb-group` icon. Groups with the same WAC group address across controllers in one location are merged into one Home Assistant entity. Group commands are sent to each controller that reports that group.
+### Lights
 
-Group entities expose the union of member capabilities. CCT is exposed when any member is tunable-white or RGBW; RGB is exposed when any member is RGBW. The built-in All-Default group (address 255) is excluded.
+The integration creates light entities for supported WAC fixtures:
 
-Fixture entity IDs are based on the WAC location ID, controller MAC, and fixture address, so identical fixture addresses on different controllers remain distinct.
+| WAC fixture type | Home Assistant controls |
+| --- | --- |
+| Single Color Dimmable Light | On/off, brightness |
+| Tunable White Dimmable Light | On/off, brightness, color temperature |
+| RGBW Dimmable Light | On/off, brightness, RGB color, color temperature |
+| Motorized Trackhead – Single Color Dimmable Light | On/off, brightness |
+| ELV Single Color Dimmable Light | On/off, brightness |
+| Low power decorative light | On/off, brightness, color temperature |
+| High power decorative light | On/off, brightness, color temperature |
 
-## Polling and topology refresh
+Unsupported fixture types, wall stations, controllers, and fans are not exposed as light entities.
 
-The integration reads topology during initial setup, when the integration is reloaded, and during a full reconciliation every hour:
+### WAC groups
 
-- Fixture address inventory: `POST /fixture`, action 5.
-- Fixture details: `POST /fixture`, action 3.
-- Group inventory and membership: `POST /group`, actions 5 and 3.
+- User-created WAC groups are exposed as light entities with a group icon.
+- Groups with the same group address across controllers in one location are represented by one Home Assistant entity.
+- Group commands are sent to each controller that reports the group.
+- Group capabilities reflect the capabilities of their supported member fixtures. Color temperature is available when a member supports tunable white or RGBW; RGB is available when a member supports RGBW.
+- The built-in **All-Default** group (address 255) is excluded.
 
-Fixture details and initial state are read individually, using an address list containing exactly one fixture. Periodic polling also queries each known fixture individually. It does **not** repeatedly retrieve fixture inventories or group membership.
+### Automatic updates
 
-Normal fixture state polling continues every 60 seconds. Once per hour, the integration also re-queries each controller's device information, fixture inventory, fixture details and group inventory. This automatically reconciles fixtures added or removed in the WAC app, renamed groups, and changed group membership without requiring a manual reload. If a controller is temporarily unreachable, its last-known fixtures and group memberships are retained until a later successful scan.
+- Fixture state is polled every 60 seconds.
+- The integration performs a full inventory reconciliation hourly, checking controller information, fixture inventory and details, and group inventory and membership.
+- Added or removed fixtures, renamed groups, and changed group membership are reconciled automatically.
+- If a controller is temporarily unreachable, its last-known fixtures and group memberships are retained until a later successful scan.
+- Reloading the integration also refreshes its inventory.
 
-When a controller is removed, its fixture light entities are deleted. Group lights are location-wide and are rebuilt from the remaining controllers; groups that still exist keep their entity identity and are updated with the remaining members and capabilities.
+### Controller diagnostics
 
-Polling and control requests are not serialized behind a shared integration lock. A control command can run while a state poll is in flight. Per-fixture command versions prevent an older poll response from overwriting a newer state returned by a control command.
+Each controller has diagnostic sensor entities for connection status and available metadata, including firmware/protocol/hardware information, signal strength, and API request/success/error counters when reported or available. The Connection sensor also exposes the full latest `/device` response and connection details in its attributes.
 
-## Installation
-
-1. Copy `custom_components/wac_lighting` into `/config/custom_components/`.
-2. Restart Home Assistant.
-3. Open **Settings → Devices & services → Add integration → WAC Lighting**.
-4. For manual setup, enter the controller's IP address or hostname (port 80 by default). Alternatively, accept a Zeroconf discovery card.
-5. For Zeroconf, confirm discovery first; the integration then queries only `/device` during controller identification and asks you to choose its Home Assistant name and area. Controllers reporting the same `locationId` join the same location device.
-
-## API debug logging
-
-The integration logs API request payloads and response bodies at DEBUG level. To enable it, add this to Home Assistant `configuration.yaml` and restart:
+API request payloads and response bodies are available in DEBUG logs. To enable them, add this to `configuration.yaml` and restart Home Assistant:
 
 ```yaml
 logger:
@@ -80,11 +73,33 @@ logger:
     custom_components.wac_lighting: debug
 ```
 
-Disable debug logging after collecting diagnostics; response bodies may include device and fixture details.
+Disable debug logging after troubleshooting; response bodies may contain device and fixture details.
 
-## Development notes
+## 3. Devices and entities
 
-The supplied WAC API document is version 1.91 while an example transformer advertises protocol version 2.00. The local API behavior should be verified against the actual controller firmware.
+The integration organizes Home Assistant around the WAC installation (`locationId`):
+
+```text
+WAC location (one Home Assistant device)
+│
+├── Controller (child device; identified by staMac)
+│   ├── Connection and diagnostic sensors
+│   └── Fixture light entities
+│
+├── Controller (child device; identified by staMac)
+│   ├── Connection and diagnostic sensors
+│   └── Fixture light entities
+│
+└── WAC group light entities
+    (shared by the location, not duplicated per controller)
+```
+
+- **Location device:** One logical device for each WAC `locationId`. It is the parent of the physical controller devices. Location-wide group lights are associated with this device.
+- **Controller devices:** One child device for each physical controller, identified by its `staMac`. The controller's name and area are assigned during setup and can be changed later in Home Assistant's device settings. Its diagnostic sensors are attached to this device.
+- **Fixture lights:** Each supported fixture is associated with the controller it belongs to. Entity identity includes the location, controller MAC, and fixture address, so the same fixture address on two controllers does not collide.
+- **Group lights:** A WAC group is represented once per location, even if multiple controllers report that group. Its entity is associated with the location device.
+
+You can remove an individual controller from its child-device page. Its fixture entities are removed with it; location-wide groups are recalculated from the remaining controllers. Removing the last controller removes the location's integration entry.
 
 ## License
 
