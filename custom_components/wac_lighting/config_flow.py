@@ -131,7 +131,6 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             "device_name": device_name,
             "location_name": location_name,
         }
-        self.context["title_placeholders"] = {"name": device_name}
         return self._async_show_discovery_confirmation()
 
     async def async_step_confirm(
