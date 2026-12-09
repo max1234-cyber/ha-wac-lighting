@@ -131,7 +131,7 @@ async def async_setup_entry(
 
 
 class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
-    """A fixture light attached to its logical WAC location device."""
+    """A fixture light attached to its physical WAC controller device."""
 
     _attr_has_entity_name = True
     _attr_name = None
@@ -152,7 +152,7 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         location_id = str(entry.data[CONF_LOCATION_ID])
         self._attr_unique_id = f"{location_id}_{self._mac}_{self._address}"
         self._attr_device_info = {
-            "identifiers": {(DOMAIN, f"location_{location_id}")},
+            "identifiers": {(DOMAIN, f"controller_{self._mac}")},
         }
         self._set_fixture_metadata(fixture)
 
