@@ -17,7 +17,7 @@
     },
     "step": {
       "confirm": {
-        "title": "Confirm WAC controller",
+        "title": "{name}",
         "description": "Controller: {name}\nWAC location: {location}\n\nAdd this controller to Home Assistant?"
       },
       "user": {
