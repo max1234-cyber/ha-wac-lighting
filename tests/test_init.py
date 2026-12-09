@@ -96,6 +96,7 @@ async def test_setup_entry_creates_location_controller_and_entities(
     assert location is not None
     assert location.id == stale_location.id
     assert location.name == "WAC Garden"
+    assert entry.title == "WAC Lighting"
     assert controller is not None
     if hasattr(registry, "async_get_or_create_child"):
         assert getattr(location, "parent_device_id", None) is None
