@@ -731,5 +731,5 @@ async def test_manual_controller_refresh_updates_diagnostics_and_fixture_states(
     assert published[(mac, 1)]["state"]["red"] == 12
     assert published[(mac, 3)]["state"]["status"] is False
     assert other_key in published
-    assert old_key not in coordinator._fixture_keys or old_key in coordinator._fixture_keys
+    assert set(coordinator._fixture_keys) == {other_key, old_key, (mac, 3)}
     assert coordinator.controller_errors[mac] is None
