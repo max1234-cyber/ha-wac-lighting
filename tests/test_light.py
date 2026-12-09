@@ -207,6 +207,33 @@ def test_group_aggregates_rgb_and_cct_state(entry, coordinator):
     assert entity.color_temp_kelvin == 4250
 
 
+def test_group_color_uses_partial_automation_state_without_colormode(entry, coordinator):
+    coordinator.data = {
+        (MAC, 1): {
+            "type": 2,
+            "state": {
+                "status": True, "red": 10, "green": 20, "blue": 30,
+            },
+        },
+        (MAC, 2): {
+            "type": 2,
+            "state": {
+                "status": True, "red": 30, "green": 40, "blue": 50,
+                "mixColorTemp": 4000, "requestedMode": 1,
+            },
+        },
+    }
+    entity = WACGroupLight(
+        coordinator, entry, 9, {"name": "Mixed"}, [(MAC, 1), (MAC, 2)]
+    )
+
+    # RGB state without colormode is inferred from the RGB channels.
+    # Explicit CCT intent takes precedence over the white RGB channel values.
+    assert entity.color_mode == ColorMode.RGB
+    assert entity.rgb_color == (10, 20, 30)
+    assert entity.color_temp_kelvin == 4000
+
+
 async def test_group_turn_on_controls_location_group(entry, coordinator):
     entity = WACGroupLight(coordinator, entry, 9, {"name": "Front yard"}, [(MAC, 1)])
     await entity.async_turn_on(**{ATTR_BRIGHTNESS: 128})
