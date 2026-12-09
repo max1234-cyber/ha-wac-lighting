@@ -294,3 +294,42 @@ async def test_zeroconf_adds_second_controller_to_existing_location(hass):
         "device_name": "East Controller",
     }
     read_device_info.assert_awaited_once()
+
+
+async def test_zeroconf_suppresses_controller_already_in_location(hass):
+    existing = MockConfigEntry(
+        domain=DOMAIN,
+        title="loc-1",
+        data={
+            CONF_LOCATION_ID: "loc-1",
+            CONF_CONTROLLERS: [{
+                "mac": "02:00:00:00:00:01",
+                "host": "10.1.8.63",
+                "port": 80,
+            }],
+        },
+        version=1,
+    )
+    existing.add_to_hass(hass)
+    flow = await _start_flow(hass)
+    discovery = SimpleNamespace(
+        ip_address=ip_address("10.1.8.64"),
+        port=80,
+        name="WAC-Controller._easylink._tcp.local.",
+    )
+    with patch.object(
+        WACApi,
+        "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0,
+            "locationId": "loc-1",
+            "staMac": "02:00:00:00:00:01",
+            "deviceName": "East Controller",
+        }),
+    ) as read_device_info:
+        result = await flow.async_step_zeroconf(discovery)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert len(existing.data[CONF_CONTROLLERS]) == 1
+    read_device_info.assert_awaited_once()
