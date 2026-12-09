@@ -1,5 +1,5 @@
 # WAC Lighting for Home Assistant
-<a href="[https://github.com/max1234-cyber/ha-wac-lighting/actions/workflows/validate.yml"><img src="https://img.shields.io/github/actions/workflow/status/max1234-cyber/gaposa_linkit/validate.yml?label=validation" alt="Validation"></a>
+<a href="https://github.com/max1234-cyber/ha-wac-lighting/actions/workflows/validate.yml"><img src="https://img.shields.io/github/actions/workflow/status/max1234-cyber/gaposa_linkit/validate.yml?label=validation" alt="Validation"></a>
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com)
   
 An unofficial local integration for WAC Lighting ColorScaping controllers.
