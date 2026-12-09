@@ -48,6 +48,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         name=entry.title,
     )
 
+    # The config-entry title is the user-selected name for the logical
+    # location device.
+    device_registry.async_update_device(
+        location_device.id, name_by_user=entry.title
+    )
+
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await coordinator.async_refresh_inventory()
 
