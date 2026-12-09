@@ -216,7 +216,7 @@ async def test_zeroconf_discovery_queries_once_and_uses_cached_details(hass):
     discovery = SimpleNamespace(
         ip_address=ip_address("10.1.8.64"),
         port=80,
-        name="WAC-Controller._easylink._tcp.local.",
+        name="WAC_CS_00_00_01._easylink._tcp.local.",
     )
     with patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
         flow, "_abort_if_unique_id_configured"
@@ -264,7 +264,7 @@ async def test_zeroconf_adds_second_controller_to_existing_location(hass):
     discovery = SimpleNamespace(
         ip_address=ip_address("10.1.8.64"),
         port=80,
-        name="WAC-Controller._easylink._tcp.local.",
+        name="WAC_CS_00_00_01._easylink._tcp.local.",
     )
     with patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
         flow, "_abort_if_unique_id_configured"
@@ -315,21 +315,29 @@ async def test_zeroconf_suppresses_controller_already_in_location(hass):
     discovery = SimpleNamespace(
         ip_address=ip_address("10.1.8.64"),
         port=80,
-        name="WAC-Controller._easylink._tcp.local.",
+        name="WAC_CS_00_00_01._easylink._tcp.local.",
     )
     with patch.object(
         WACApi,
         "read_device_info",
-        new=AsyncMock(return_value={
-            "result": 0,
-            "locationId": "loc-1",
-            "staMac": "02:00:00:00:00:01",
-            "deviceName": "East Controller",
-        }),
+        new=AsyncMock(side_effect=AssertionError("API must not be queried")),
     ) as read_device_info:
         result = await flow.async_step_zeroconf(discovery)
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
     assert len(existing.data[CONF_CONTROLLERS]) == 1
-    read_device_info.assert_awaited_once()
+    read_device_info.assert_not_awaited()
+
+
+def test_mac_suffix_from_zeroconf_name():
+    from custom_components.wac_lighting.config_flow import (
+        _mac_suffix_from_zeroconf_name,
+    )
+
+    assert _mac_suffix_from_zeroconf_name(
+        "WAC_CS_6C_2A_4C._easylink._tcp.local."
+    ) == "6C2A4C"
+    assert _mac_suffix_from_zeroconf_name(
+        "generic-controller._easylink._tcp.local."
+    ) is None
