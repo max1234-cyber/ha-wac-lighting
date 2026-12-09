@@ -9,7 +9,6 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
@@ -118,42 +117,8 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if mac is None:
             return self.async_abort(reason="invalid_mac")
 
-        self._discovery.update({
-            "info": info,
-            "location_id": location_id,
-            "mac": mac,
-        })
-        return self.async_show_form(
-            step_id="configure_controller",
-            data_schema=vol.Schema({
-                vol.Required(
-                    "name",
-                    default=str(info.get("deviceName") or discovery["suggested_name"]),
-                ): str,
-                vol.Required(
-                    "location_name",
-                    default=location_id,
-                ): str,
-                vol.Optional("area_id"): selector.AreaSelector(),
-            }),
-        )
-
-    async def async_step_configure_controller(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.ConfigFlowResult:
-        """Save the confirmed controller with its chosen name and area."""
-        if user_input is None:
-            return self.async_abort(reason="unknown")
-        discovery = self._discovery
         return await self._async_add_controller(
-            discovery["location_id"],
-            discovery["mac"],
-            discovery[CONF_HOST],
-            discovery[CONF_PORT],
-            discovery["info"],
-            name=str(user_input["name"]).strip(),
-            location_name=str(user_input["location_name"]).strip(),
-            area_id=user_input.get("area_id"),
+            location_id, mac, host, port, info
         )
 
     async def _async_read_device_info(
@@ -207,7 +172,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self.hass.config_entries.async_update_entry(
                     entry,
                     data={**entry.data, CONF_CONTROLLERS: updated},
-                    title=location_name or entry.title,
+                    title=entry.title,
                 )
                 await self.hass.config_entries.async_reload(entry.entry_id)
                 return self.async_abort(reason="controller_updated")
@@ -229,7 +194,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         await self.async_set_unique_id(location_id)
         self._abort_if_unique_id_configured()
         return self.async_create_entry(
-            title=location_name or location_id,
+            title=location_id,
             data={
                 CONF_LOCATION_ID: location_id,
                 CONF_CONTROLLERS: [controller],
