@@ -319,6 +319,7 @@ async def test_zeroconf_suppresses_controller_already_in_location(hass):
         ip_address=ip_address("10.1.8.64"),
         port=80,
         name="WAC_CS_00_00_01._easylink._tcp.local.",
+        properties={"MAC": "02:00:00:00:00:01"},
     )
     with patch.object(
         WACApi,
