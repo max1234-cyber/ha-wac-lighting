@@ -147,4 +147,4 @@ You can remove an individual controller from its child-device page. Its fixture 
 
 ## License
 
-MIT
+Apache License 2.0. See [LICENSE](LICENSE) for the full license text.
