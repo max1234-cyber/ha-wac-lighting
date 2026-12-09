@@ -13,12 +13,18 @@ from homeassistant.components.light import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CONF_LOCATION_ID, DOMAIN
 from .coordinator import FixtureKey, WACDataUpdateCoordinator
+
+try:
+    from homeassistant.helpers.device_registry import ChildDeviceInfo
+except ImportError:  # Home Assistant versions before child-device support
+    ChildDeviceInfo = None
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,6 +55,15 @@ async def async_setup_entry(
     fixture_entities: dict[FixtureKey, WACFixtureLight] = {}
     group_entities: dict[int, WACGroupLight] = {}
     location_id = str(entry.data[CONF_LOCATION_ID])
+    location_device = dr.async_get(hass).async_get_device_by_identifier(
+        (DOMAIN, f"location_{location_id}"), entry.entry_id
+    )
+    if location_device is None:
+        _LOGGER.error(
+            "Cannot create WAC fixture entities: location device %s is missing",
+            location_id,
+        )
+        return
 
     def supported_group_members(group: dict[str, Any]) -> list[FixtureKey]:
         return [
@@ -97,7 +112,8 @@ async def async_setup_entry(
         for key in current_fixtures:
             if key not in fixture_entities:
                 fixture_entities[key] = WACFixtureLight(
-                    coordinator, entry, key, coordinator.data[key]
+                    coordinator, entry, key, coordinator.data[key],
+                    location_device.id,
                 )
                 new_entities.append(fixture_entities[key])
             else:
@@ -142,6 +158,7 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         entry: ConfigEntry,
         key: FixtureKey,
         fixture: dict[str, Any],
+        parent_device_id: str,
     ) -> None:
         super().__init__(coordinator)
         self._key = key
@@ -151,9 +168,18 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         self._fixture_detail: dict[str, Any] = {}
         location_id = str(entry.data[CONF_LOCATION_ID])
         self._attr_unique_id = f"{location_id}_{self._mac}_{self._address}"
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, f"controller_{self._mac}")},
-        }
+        identifiers = {(DOMAIN, f"controller_{self._mac}")}
+        if ChildDeviceInfo is not None:
+            # Fixture entities must register against the controller as a
+            # child device, not try to recreate it as a standalone device.
+            self._attr_device_info = ChildDeviceInfo(
+                identifiers=identifiers,
+                parent_device_id=parent_device_id,
+            )
+        else:
+            # Older Home Assistant versions model controllers via the
+            # location device instead of using child-device support.
+            self._attr_device_info = {"identifiers": identifiers}
         self._set_fixture_metadata(fixture)
 
     def _set_fixture_metadata(self, fixture: dict[str, Any]) -> None:
