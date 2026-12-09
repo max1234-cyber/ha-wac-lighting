@@ -220,9 +220,7 @@ async def test_zeroconf_discovery_queries_once_and_uses_cached_details(hass):
         name="WAC_CS_00_00_01._easylink._tcp.local.",
         properties={"MAC": "02:00:00:00:00:01"},
     )
-    with patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
-        flow, "_abort_if_unique_id_configured"
-    ), patch.object(
+    with patch.object(
         WACApi,
         "read_device_info",
         new=AsyncMock(return_value={
@@ -245,6 +243,7 @@ async def test_zeroconf_discovery_queries_once_and_uses_cached_details(hass):
         result = await flow.async_step_confirm({})
         assert result["type"] is FlowResultType.CREATE_ENTRY
         assert result["title"] == "loc-1"
+        assert flow.unique_id == "loc-1"
         assert result["data"][CONF_CONTROLLERS][0]["device_name"] == "East Controller"
         read_device_info.assert_awaited_once()
 
@@ -438,3 +437,37 @@ async def test_location_unique_id_race_aborts_second_location_creation(hass):
                 {"deviceName": "East Controller"},
             )
     set_unique_id.assert_awaited_once_with("loc-race")
+
+async def test_unignored_controller_can_be_discovered_again(hass):
+    ignored = MockConfigEntry(
+        domain=DOMAIN,
+        source=SOURCE_IGNORE,
+        unique_id="02:00:00:00:00:01",
+        title="Ignored WAC controller",
+        data={},
+    )
+    ignored.add_to_hass(hass)
+    await hass.config_entries.async_remove(ignored.entry_id)
+
+    flow = await _start_flow(hass, SOURCE_ZEROCONF)
+    discovery = SimpleNamespace(
+        ip_address=ip_address("10.1.8.64"),
+        port=80,
+        name="WAC_CS_00_00_01._easylink._tcp.local.",
+        properties={"MAC": "02:00:00:00:00:01"},
+    )
+    with patch.object(
+        WACApi, "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0,
+            "locationId": "loc-1",
+            "staMac": "02:00:00:00:00:01",
+            "deviceName": "East Controller",
+        }),
+    ) as read_device_info:
+        result = await flow.async_step_zeroconf(discovery)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "confirm"
+    assert flow.unique_id == "02:00:00:00:00:01"
+    read_device_info.assert_awaited_once()
