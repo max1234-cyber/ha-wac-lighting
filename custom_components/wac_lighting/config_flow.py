@@ -76,7 +76,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_zeroconf(
         self, discovery_info: ZeroconfServiceInfo
     ) -> config_entries.ConfigFlowResult:
-        """Show a discovery card without contacting the discovered device."""
+        """Create a discovery card without contacting the discovered device."""
         host = str(discovery_info.ip_address)
         port = discovery_info.port or DEFAULT_PORT
         discovery_name = str(discovery_info.name).rstrip(".")
@@ -90,65 +90,66 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             CONF_PORT: port,
             "suggested_name": discovery_name,
         }
-        return await self.async_step_zeroconf_confirm()
+        return self.async_show_form(step_id="confirm")
 
-    async def async_step_zeroconf_confirm(
+    async def async_step_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
-        """Ask the user before querying and adding the discovered controller."""
+        """Query the controller only after the user accepts discovery."""
         discovery = self._discovery
-        if user_input is not None:
-            host = discovery[CONF_HOST]
-            port = discovery[CONF_PORT]
-            try:
-                info = await self._async_read_device_info(host, port)
-            except HomeAssistantError as err:
-                _LOGGER.warning(
-                    "Could not query confirmed WAC controller at %s:%s: %s",
-                    host, port, err,
-                )
-                return self.async_show_form(
-                    step_id="zeroconf_confirm",
-                    data_schema=self._discovery_schema(discovery),
-                    errors={"base": "cannot_connect"},
-                )
+        if user_input is None:
+            return self.async_show_form(step_id="confirm")
 
-            location_id = str(info.get("locationId") or "").strip()
-            mac = _normalise_mac(info.get("staMac"))
-            if not location_id:
-                return self.async_show_form(
-                    step_id="zeroconf_confirm",
-                    data_schema=self._discovery_schema(discovery),
-                    errors={"base": "missing_location_id"},
-                )
-            if mac is None:
-                return self.async_show_form(
-                    step_id="zeroconf_confirm",
-                    data_schema=self._discovery_schema(discovery),
-                    errors={"base": "invalid_mac"},
-                )
-
-            return await self._async_add_controller(
-                location_id, mac, host, port, info,
-                name=str(user_input["name"]).strip(),
-                area_id=user_input.get("area_id"),
+        host = discovery[CONF_HOST]
+        port = discovery[CONF_PORT]
+        try:
+            info = await self._async_read_device_info(host, port)
+        except HomeAssistantError as err:
+            _LOGGER.warning(
+                "Could not query confirmed WAC controller at %s:%s: %s",
+                host, port, err,
             )
+            return self.async_abort(reason="cannot_connect")
 
+        location_id = str(info.get("locationId") or "").strip()
+        mac = _normalise_mac(info.get("staMac"))
+        if not location_id:
+            return self.async_abort(reason="missing_location_id")
+        if mac is None:
+            return self.async_abort(reason="invalid_mac")
+
+        self._discovery.update({
+            "info": info,
+            "location_id": location_id,
+            "mac": mac,
+        })
         return self.async_show_form(
-            step_id="zeroconf_confirm",
-            data_schema=self._discovery_schema(discovery),
+            step_id="configure_controller",
+            data_schema=vol.Schema({
+                vol.Required(
+                    "name",
+                    default=str(info.get("deviceName") or discovery["suggested_name"]),
+                ): str,
+                vol.Optional("area_id"): selector.AreaSelector(),
+            }),
         )
 
-    @staticmethod
-    def _discovery_schema(discovery: dict[str, Any]) -> vol.Schema:
-        """Build the confirmation form for a discovered controller."""
-        return vol.Schema({
-            vol.Required(
-                "name",
-                default=discovery["suggested_name"],
-            ): str,
-            vol.Optional("area_id"): selector.AreaSelector(),
-        })
+    async def async_step_configure_controller(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Save the confirmed controller with its chosen name and area."""
+        if user_input is None:
+            return self.async_abort(reason="unknown")
+        discovery = self._discovery
+        return await self._async_add_controller(
+            discovery["location_id"],
+            discovery["mac"],
+            discovery[CONF_HOST],
+            discovery[CONF_PORT],
+            discovery["info"],
+            name=str(user_input["name"]).strip(),
+            area_id=user_input.get("area_id"),
+        )
 
     async def _async_read_device_info(
         self, host: str, port: int
