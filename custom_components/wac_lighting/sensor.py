@@ -47,10 +47,10 @@ _METADATA_FIELDS: dict[str, tuple[tuple[str, ...], str]] = {
         "Protocol version",
     ),
     "hardware_version": (
-        ("hardwareversion", "hardwarever", "hwversion", "builtfor"),
+        ("hardwareversion", "hardwarever", "hwversion", "panelver", "systemspecificparamspanelver"),
         "Hardware version",
     ),
-    "model": (("model", "devicemodel", "hardwaremodel", "systemtype"), "Model"),
+    "model": (("model", "devicemodel", "hardwaremodel", "systemtype", "builtfor"), "Model"),
     "total_sends": (("totalsendtimesm", "totalsendtimes", "totalsends"), "Total sends"),
     "send_failures": (("sendfailtimes", "sendfailures", "failedsends"), "Send failures"),
     "total_receives": (("totalreceivetimes", "totalreceives"), "Total receives"),
