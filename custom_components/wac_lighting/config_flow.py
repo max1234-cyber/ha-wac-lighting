@@ -79,14 +79,19 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     errors["base"] = "invalid_mac"
                 else:
                     # Manual setup is allowed to recover an ignored discovery.
-                    ignored_entry = await self.async_set_unique_id(mac)
-                    if (
-                        ignored_entry is not None
-                        and ignored_entry.source == SOURCE_IGNORE
+                    # Look up ignored entries explicitly: the config-flow
+                    # unique-ID helper may not return them in every flow context.
+                    for entry in self.hass.config_entries.async_entries(
+                        DOMAIN, include_ignore=True
                     ):
-                        await self.hass.config_entries.async_remove(
-                            ignored_entry.entry_id
-                        )
+                        if (
+                            entry.source == SOURCE_IGNORE
+                            and entry.unique_id == mac
+                        ):
+                            await self.hass.config_entries.async_remove(
+                                entry.entry_id
+                            )
+                    await self.async_set_unique_id(mac)
                     self._abort_if_unique_id_configured()
                     return await self._async_add_controller(
                         location_id, mac, host, port, info
@@ -109,8 +114,18 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if mac is None:
             return self.async_abort(reason="invalid_mac")
 
-        # Use controller identity so Home Assistant handles ignored discoveries
-        # and deduplicates concurrent discovery flows.
+        # Check ignored entries explicitly before querying the controller.
+        # This also makes the behavior deterministic in all flow contexts.
+        if any(
+            entry.source == SOURCE_IGNORE and entry.unique_id == mac
+            for entry in self.hass.config_entries.async_entries(
+                DOMAIN, include_ignore=True
+            )
+        ):
+            return self.async_abort(reason="already_configured")
+
+        # Use controller identity so Home Assistant deduplicates concurrent
+        # discovery flows and checks normal configured entries.
         await self.async_set_unique_id(mac)
         self._abort_if_unique_id_configured()
 
