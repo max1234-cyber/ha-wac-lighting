@@ -90,7 +90,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if controller.get("area_id"):
             update["area_id"] = controller["area_id"]
         if update:
-            device_registry.async_update_device(controller_device.id, **update)
+            # Child devices have a dedicated update API in current Home
+            # Assistant. The legacy fallback creates regular devices instead.
+            if hasattr(device_registry, "async_update_child_device"):
+                device_registry.async_update_child_device(
+                    controller_device.id, **update
+                )
+            else:
+                device_registry.async_update_device(
+                    controller_device.id, **update
+                )
 
     async def refresh_inventory(_now) -> None:
         """Periodically reconcile the complete WAC location inventory."""
