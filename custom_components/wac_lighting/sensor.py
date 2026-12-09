@@ -35,22 +35,22 @@ from .coordinator import WACDataUpdateCoordinator
 _METADATA_FIELDS: dict[str, tuple[tuple[str, ...], str]] = {
     "signal_strength": (
         ("signalstrength", "signal", "rssi", "wifisignal", "wifirssi",
-         "wirelesssignal", "signallevel"),
+         "wirelesssignal", "signallevel", "nwkstaterssi"),
         "Signal strength",
     ),
     "firmware_version": (
-        ("firmwareversion", "firmwarever", "firmware"),
+        ("firmwareversion", "firmwarever", "firmware", "iotmver"),
         "Firmware version",
     ),
     "protocol_version": (
-        ("protocolversion", "protocolver"),
+        ("protocolversion", "protocolver", "restver"),
         "Protocol version",
     ),
     "hardware_version": (
-        ("hardwareversion", "hardwarever", "hwversion"),
+        ("hardwareversion", "hardwarever", "hwversion", "builtfor"),
         "Hardware version",
     ),
-    "model": (("model", "devicemodel", "hardwaremodel"), "Model"),
+    "model": (("model", "devicemodel", "hardwaremodel", "systemtype"), "Model"),
     "total_sends": (("totalsendtimesm", "totalsendtimes", "totalsends"), "Total sends"),
     "send_failures": (("sendfailtimes", "sendfailures", "failedsends"), "Send failures"),
     "total_receives": (("totalreceivetimes", "totalreceives"), "Total receives"),
@@ -65,14 +65,44 @@ def _normalise_key(value: str) -> str:
     return re.sub(r"[^a-z0-9]", "", value.casefold())
 
 
-def _metadata_value(info: dict[str, Any], aliases: tuple[str, ...]) -> Any:
-    """Find a scalar value in the controller's device-info response."""
-    normalized = {_normalise_key(key): value for key, value in info.items()}
-    for alias in aliases:
-        value = normalized.get(alias)
-        if isinstance(value, (str, int, float)) and not isinstance(value, bool):
+def _metadata_fields(
+    info: dict[str, Any], prefix: tuple[str, ...] = ()
+) -> dict[str, tuple[Any, str]]:
+    """Flatten nested API metadata while retaining its original field path."""
+    fields: dict[str, tuple[Any, str]] = {}
+    for key, value in info.items():
+        original_key = str(key)
+        normalized_key = _normalise_key(original_key)
+        path = (*prefix, normalized_key)
+        path_label = ".".join((*prefix, original_key))
+        if isinstance(value, dict):
+            fields.update(_metadata_fields(value, path))
+        elif isinstance(value, (str, int, float)) and not isinstance(value, bool):
             if str(value).strip():
-                return value
+                fields["".join(path)] = (value, path_label)
+                fields.setdefault(normalized_key, (value, path_label))
+    return fields
+
+
+def _metadata_value(info: dict[str, Any], aliases: tuple[str, ...]) -> Any:
+    """Find a scalar value in a top-level or nested /device response field."""
+    fields = _metadata_fields(info)
+    for alias in aliases:
+        item = fields.get(_normalise_key(alias))
+        if item is not None:
+            return item[0]
+    return None
+
+
+def _metadata_source_path(
+    info: dict[str, Any], aliases: tuple[str, ...]
+) -> str | None:
+    """Return the original API field path used by a metadata sensor."""
+    fields = _metadata_fields(info)
+    for alias in aliases:
+        item = fields.get(_normalise_key(alias))
+        if item is not None:
+            return item[1]
     return None
 
 
@@ -228,15 +258,7 @@ class WACControllerMetadataSensor(WACControllerEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Expose the original API field name and controller MAC."""
         info = self.coordinator.controller_info.get(self._mac, {})
-        normalized_aliases = set(self._aliases)
-        source_key = next(
-            (
-                key for key in info
-                if _normalise_key(key) in normalized_aliases
-            ),
-            None,
-        )
         return {
             "mac_address": self._mac,
-            "api_field": source_key,
+            "api_field": _metadata_source_path(info, self._aliases),
         }
