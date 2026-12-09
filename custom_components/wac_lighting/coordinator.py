@@ -408,6 +408,63 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
         }
         self.async_set_updated_data(new_fixtures)
 
+    async def async_refresh_controller(self, mac: str) -> None:
+        """Refresh one controller's diagnostics and all of its fixture states."""
+        if mac not in self.apis:
+            raise HomeAssistantError(f"Unknown WAC controller {mac}")
+
+        api = self.apis[mac]
+        try:
+            device_info = await api.read_device_info()
+            self.controller_info[mac] = {
+                key: value for key, value in device_info.items()
+                if key != "result"
+            }
+            addresses = await api.list_fixture_addresses()
+            updated = dict(self.data or {})
+            refreshed_keys: list[FixtureKey] = []
+            for address in addresses:
+                key = (mac, address)
+                version = self._fixture_versions.get(key, 0) + 1
+                self._fixture_versions[key] = version
+                try:
+                    fixture = await api.read_fixture(address)
+                except HomeAssistantError as err:
+                    _LOGGER.warning(
+                        "Could not refresh WAC fixture %s on controller %s: %s",
+                        address, mac, err,
+                    )
+                    continue
+                try:
+                    fixture_address = int(fixture["addr"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                fixture_key = (mac, fixture_address)
+                if self._fixture_versions.get(fixture_key) != version:
+                    continue
+                fixture["controller_mac"] = mac
+                updated[fixture_key] = {
+                    **updated.get(fixture_key, {}),
+                    **fixture,
+                }
+                refreshed_keys.append(fixture_key)
+
+            # Replace this controller's inventory while retaining other
+            # controllers' entities and their last-known state.
+            for key in [key for key in self._fixture_keys if key[0] == mac]:
+                if key not in refreshed_keys:
+                    self._fixture_versions[key] = self._fixture_versions.get(key, 0) + 1
+                    updated.pop(key, None)
+            self._fixture_keys = [
+                key for key in self._fixture_keys if key[0] != mac
+            ] + refreshed_keys
+            self.controller_errors[mac] = None
+            self.async_set_updated_data(updated)
+        except HomeAssistantError as err:
+            self.controller_errors[mac] = str(err)
+            self.async_set_updated_data(dict(self.data or {}))
+            raise
+
     async def _async_update_data(self) -> dict[FixtureKey, dict[str, Any]]:
         """Poll each known fixture individually without rescanning topology."""
         poll_results: dict[FixtureKey, dict[str, Any]] = {}
