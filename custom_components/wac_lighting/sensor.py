@@ -119,12 +119,8 @@ async def async_setup_entry(
     location_identifier = (
         DOMAIN, f"location_{entry.data[CONF_LOCATION_ID]}"
     )
-    location_device = next(
-        (
-            device for device in device_registry.devices.values()
-            if location_identifier in device.identifiers
-        ),
-        None,
+    location_device = device_registry.async_get_device_by_identifier(
+        location_identifier, entry.entry_id
     )
     if location_device is None:
         return
