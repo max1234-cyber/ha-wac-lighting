@@ -135,10 +135,6 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         host: str,
         port: int,
         info: dict[str, Any],
-        *,
-        name: str | None = None,
-        location_name: str | None = None,
-        area_id: str | None = None,
     ) -> config_entries.ConfigFlowResult:
         """Create a location entry or add/update one of its controllers."""
         controller = {
@@ -149,10 +145,6 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         device_name = str(info.get("deviceName") or "").strip()
         if device_name:
             controller["device_name"] = device_name
-        if name:
-            controller["name"] = name
-        if area_id:
-            controller["area_id"] = area_id
 
         for entry in self._async_current_entries():
             controllers = entry.data.get(CONF_CONTROLLERS, [])
@@ -184,7 +176,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         **entry.data,
                         CONF_CONTROLLERS: [*controllers, controller],
                     },
-                    title=location_name or entry.title,
+                    title=entry.title,
                 )
                 await self.hass.config_entries.async_reload(entry.entry_id)
                 return self.async_abort(reason="controller_added")
