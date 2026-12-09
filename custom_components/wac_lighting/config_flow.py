@@ -122,23 +122,18 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             "info": info,
             "location_id": location_id,
             "mac": mac,
+            "device_name": device_name,
+            "location_name": location_name,
         }
         self.context["title_placeholders"] = {"name": device_name}
-        self._set_confirm_only()
-        return self.async_show_form(
-            step_id="confirm",
-            description_placeholders={
-                "name": device_name,
-                "location": location_name,
-            },
-        )
+        return self._async_show_discovery_confirmation()
 
     async def async_step_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
         """Create or update the location after user confirmation."""
         if user_input is None:
-            return self.async_show_form(step_id="confirm")
+            return self._async_show_discovery_confirmation()
 
         discovery = self._discovery
         return await self._async_add_controller(
@@ -147,6 +142,20 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             discovery[CONF_HOST],
             discovery[CONF_PORT],
             discovery["info"],
+        )
+
+    def _async_show_discovery_confirmation(
+        self,
+    ) -> config_entries.ConfigFlowResult:
+        """Show a confirmation-only form with the discovered device details."""
+        discovery = self._discovery
+        self._set_confirm_only()
+        return self.async_show_form(
+            step_id="confirm",
+            description_placeholders={
+                "name": discovery["device_name"],
+                "location": discovery["location_name"],
+            },
         )
 
     async def _async_read_device_info(
