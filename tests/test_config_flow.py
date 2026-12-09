@@ -6,10 +6,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_USER, SOURCE_ZEROCONF
-from homeassistant.data_entry_flow import AbortFlow
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.data_entry_flow import AbortFlow, FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.wac_lighting.config_flow import (
@@ -264,11 +263,12 @@ async def test_zeroconf_adds_second_controller_to_existing_location(hass):
         version=1,
     )
     existing.add_to_hass(hass)
-    flow = await _start_flow(hass)
+    flow = await _start_flow(hass, SOURCE_ZEROCONF)
     discovery = SimpleNamespace(
         ip_address=ip_address("10.1.8.64"),
         port=80,
         name="WAC_CS_00_00_01._easylink._tcp.local.",
+        properties={"MAC": "02:00:00:00:00:01"},
     )
     with patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
         flow, "_abort_if_unique_id_configured"
@@ -344,7 +344,7 @@ async def test_zeroconf_ignored_mac_is_suppressed_before_api_call(hass):
         data={},
     )
     ignored.add_to_hass(hass)
-    flow = await _start_flow(hass)
+    flow = await _start_flow(hass, SOURCE_ZEROCONF)
     discovery = SimpleNamespace(
         ip_address=ip_address("10.1.8.64"),
         port=80,
