@@ -10,14 +10,14 @@ from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.wac_lighting.config_flow import (
+    WACLightingConfigFlow,
+    _normalise_mac,
+)
 from custom_components.wac_lighting.const import (
     CONF_CONTROLLERS,
     CONF_LOCATION_ID,
     DOMAIN,
-)
-from custom_components.wac_lighting.config_flow import (
-    WACLightingConfigFlow,
-    _normalise_mac,
 )
 from custom_components.wac_lighting.coordinator import WACApi
 
