@@ -55,8 +55,15 @@ async def async_setup_entry(
     fixture_entities: dict[FixtureKey, WACFixtureLight] = {}
     group_entities: dict[int, WACGroupLight] = {}
     location_id = str(entry.data[CONF_LOCATION_ID])
-    location_device = dr.async_get(hass).async_get_device_by_identifier(
-        (DOMAIN, f"location_{location_id}"), entry.entry_id
+    location_identifier = (DOMAIN, f"location_{location_id}")
+    device_registry = dr.async_get(hass)
+    location_device = next(
+        (
+            device for device in device_registry.devices.values()
+            if location_identifier in device.identifiers
+            and entry.entry_id in device.config_entries
+        ),
+        None,
     )
     if location_device is None:
         _LOGGER.error(
@@ -179,7 +186,10 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         else:
             # Older Home Assistant versions model controllers via the
             # location device instead of using child-device support.
-            self._attr_device_info = {"identifiers": identifiers}
+            self._attr_device_info = {
+                "identifiers": identifiers,
+                "via_device": (DOMAIN, f"location_{location_id}"),
+            }
         self._set_fixture_metadata(fixture)
 
     def _set_fixture_metadata(self, fixture: dict[str, Any]) -> None:
