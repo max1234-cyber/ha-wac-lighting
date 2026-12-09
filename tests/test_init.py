@@ -98,6 +98,15 @@ async def test_setup_entry_creates_location_controller_and_entities(
     assert location.name == "WAC Garden"
     assert entry.title == "WAC Lighting location-1"
     assert controller is not None
+
+    entity_registry = er.async_get(hass)
+    fixture_registry_entry = entity_registry.async_get("light.wac_garden_path_lights")
+    group_registry_entry = entity_registry.async_get("light.wac_garden_front_yard")
+    assert fixture_registry_entry is not None
+    assert fixture_registry_entry.device_id == controller.id
+    assert group_registry_entry is not None
+    assert group_registry_entry.device_id == location.id
+
     if hasattr(registry, "async_get_or_create_child"):
         assert getattr(location, "parent_device_id", None) is None
         assert controller.parent_device_id == location.id
@@ -187,11 +196,15 @@ async def test_remove_controller_keeps_location_and_reloads_remaining_controller
     entity_registry = er.async_get(hass)
     fixture_entity = entity_registry.async_get_or_create(
         "light", DOMAIN, "location-1_08:A6:F7:6C:2A:4C_1",
-        config_entry=entry, device_id=location.id,
+        config_entry=entry, device_id=controller.id,
     )
+    remaining_controller = registry.async_get_device(
+        identifiers={(DOMAIN, f"controller_{second_mac}")}
+    )
+    assert remaining_controller is not None
     remaining_fixture_entity = entity_registry.async_get_or_create(
         "light", DOMAIN, f"location-1_{second_mac}_1",
-        config_entry=entry, device_id=location.id,
+        config_entry=entry, device_id=remaining_controller.id,
     )
     removed_only_group = entity_registry.async_get_or_create(
         "light", DOMAIN, "location-1_group_10",
