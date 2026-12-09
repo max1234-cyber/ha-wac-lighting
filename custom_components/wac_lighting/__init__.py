@@ -62,14 +62,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             or f"WAC Controller {mac[-5:].replace(':', '')}"
         )
         if hasattr(device_registry, "async_get_or_create_child"):
-            device_registry.async_get_or_create_child(
+            controller_device = device_registry.async_get_or_create_child(
                 config_entry_id=entry.entry_id,
                 parent_device_id=location_device.id,
                 identifiers=identifiers,
                 name=device_name,
             )
         else:
-            device_registry.async_get_or_create(
+            controller_device = device_registry.async_get_or_create(
                 config_entry_id=entry.entry_id,
                 identifiers=identifiers,
                 via_device=location_identifier,
@@ -82,6 +82,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 ),
                 serial_number=mac,
             )
+
+        # Apply the name and area explicitly chosen in the discovery dialog.
+        update: dict[str, str] = {}
+        if controller.get("name"):
+            update["name_by_user"] = controller["name"]
+        if controller.get("area_id"):
+            update["area_id"] = controller["area_id"]
+        if update:
+            device_registry.async_update_device(controller_device.id, **update)
 
     async def refresh_inventory(_now) -> None:
         """Periodically reconcile the complete WAC location inventory."""
