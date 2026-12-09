@@ -158,7 +158,7 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         entry: ConfigEntry,
         key: FixtureKey,
         fixture: dict[str, Any],
-        parent_device_id: str,
+        parent_device_id: str | None = None,
     ) -> None:
         super().__init__(coordinator)
         self._key = key
@@ -169,7 +169,7 @@ class WACFixtureLight(CoordinatorEntity[WACDataUpdateCoordinator], LightEntity):
         location_id = str(entry.data[CONF_LOCATION_ID])
         self._attr_unique_id = f"{location_id}_{self._mac}_{self._address}"
         identifiers = {(DOMAIN, f"controller_{self._mac}")}
-        if ChildDeviceInfo is not None:
+        if ChildDeviceInfo is not None and parent_device_id is not None:
             # Fixture entities must register against the controller as a
             # child device, not try to recreate it as a standalone device.
             self._attr_device_info = ChildDeviceInfo(
