@@ -434,6 +434,9 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                         "Could not refresh WAC fixture %s on controller %s: %s",
                         address, mac, err,
                     )
+                    previous = updated.get(key)
+                    if previous is not None:
+                        refreshed_keys.append(key)
                     continue
                 try:
                     fixture_address = int(fixture["addr"])
