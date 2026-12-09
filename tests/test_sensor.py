@@ -5,13 +5,11 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.wac_lighting.const import (
     CONF_CONTROLLERS,
-    CONF_FIRMWARE_VERSION,
     CONF_HOST,
     CONF_LOCATION_ID,
     CONF_MAC,
-    CONF_NAME,
+    CONF_DEVICE_NAME,
     CONF_PORT,
-    CONF_PROTOCOL_VERSION,
     DOMAIN,
 )
 from custom_components.wac_lighting.coordinator import WACDataUpdateCoordinator
@@ -24,11 +22,9 @@ from custom_components.wac_lighting.sensor import (
 def _controller():
     return {
         CONF_MAC: "00:11:22:33:44:55",
-        CONF_NAME: "Garden controller",
+        CONF_DEVICE_NAME: "Garden controller",
         CONF_HOST: "192.0.2.10",
         CONF_PORT: 80,
-        CONF_FIRMWARE_VERSION: "01.04.0196",
-        CONF_PROTOCOL_VERSION: "1.2",
     }
 
 
@@ -58,7 +54,7 @@ async def test_signal_strength_sensor_reads_device_query_field(hass):
     assert sensor.extra_state_attributes["api_field"] == "signalStrength"
 
 
-async def test_firmware_and_protocol_sensors_use_config_fallback(hass):
+async def test_firmware_and_protocol_sensors_are_unavailable_without_api_metadata(hass):
     coordinator, entry, controller = _coordinator(hass)
 
     firmware = WACControllerMetadataSensor(
@@ -68,8 +64,8 @@ async def test_firmware_and_protocol_sensors_use_config_fallback(hass):
         coordinator, entry, controller, "location-device", "protocol_version"
     )
 
-    assert firmware.native_value == "01.04.0196"
-    assert protocol.native_value == "1.2"
+    assert firmware.native_value is None
+    assert protocol.native_value is None
 
 
 async def test_metadata_sensor_accepts_alternate_api_key_spelling(hass):
