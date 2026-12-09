@@ -92,7 +92,14 @@ async def test_setup_entry_creates_location_controller_and_entities(
 
     entity_registry = er.async_get(hass)
     fixture_registry_entry = entity_registry.async_get("light.garden_controller_path_lights")
-    group_registry_entry = entity_registry.async_get("light.wac_garden_front_yard")
+    group_registry_entry = next(
+        (
+            item for item in entity_registry.entities.values()
+            if item.domain == "light"
+            and item.unique_id == "location-1_group_10"
+        ),
+        None,
+    )
     assert fixture_registry_entry is not None
     assert fixture_registry_entry.device_id == controller.id
     assert group_registry_entry is not None
