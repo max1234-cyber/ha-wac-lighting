@@ -328,6 +328,22 @@ async def test_existing_location_confirmation_aborts_without_registered_device(h
 
 
 async def test_existing_location_confirmation_uses_renamed_device_name(hass):
+    # A different config entry may legally have the same device identifier.
+    # Its stale name must not override this location's user-assigned name.
+    stale_entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Old location",
+        data={CONF_LOCATION_ID: "loc-old", CONF_CONTROLLERS: []},
+        version=1,
+    )
+    stale_entry.add_to_hass(hass)
+    registry = dr.async_get(hass)
+    registry.async_get_or_create(
+        config_entry_id=stale_entry.entry_id,
+        identifiers={(DOMAIN, "location_loc-1")},
+        name="test",
+    )
+
     existing = MockConfigEntry(
         domain=DOMAIN,
         title="Original location title",
