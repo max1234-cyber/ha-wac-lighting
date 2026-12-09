@@ -9,6 +9,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
@@ -75,37 +76,18 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_zeroconf(
         self, discovery_info: ZeroconfServiceInfo
     ) -> config_entries.ConfigFlowResult:
-        """Create a discovery card without contacting the discovered device."""
+        """Prepare a meaningful confirmation for a discovered controller."""
         host = str(discovery_info.ip_address)
         port = discovery_info.port or DEFAULT_PORT
-        discovery_name = str(discovery_info.name).split(".", 1)[0]
-        # Use mDNS identity only to deduplicate pending discovery flows. The
-        # controller's hardware identity is obtained only after user consent.
-        await self.async_set_unique_id(f"zeroconf_{discovery_name}")
+        # Keep the complete mDNS service name as the discovery-flow identity.
+        await self.async_set_unique_id(str(discovery_info.name))
         self._abort_if_unique_id_configured()
-        self.context["title_placeholders"] = {"name": discovery_name}
-        self._discovery = {
-            CONF_HOST: host,
-            CONF_PORT: port,
-            "suggested_name": discovery_name,
-        }
-        return self.async_show_form(step_id="confirm")
 
-    async def async_step_confirm(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.ConfigFlowResult:
-        """Query the controller only after the user accepts discovery."""
-        discovery = self._discovery
-        if user_input is None:
-            return self.async_show_form(step_id="confirm")
-
-        host = discovery[CONF_HOST]
-        port = discovery[CONF_PORT]
         try:
             info = await self._async_read_device_info(host, port)
         except HomeAssistantError as err:
             _LOGGER.warning(
-                "Could not query confirmed WAC controller at %s:%s: %s",
+                "Could not query discovered WAC controller at %s:%s: %s",
                 host, port, err,
             )
             return self.async_abort(reason="cannot_connect")
@@ -117,8 +99,54 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if mac is None:
             return self.async_abort(reason="invalid_mac")
 
+        device_name = str(info.get("deviceName") or "").strip()
+        if not device_name:
+            device_name = f"WAC Controller {mac[-5:].replace(':', '')}"
+
+        # If this location already exists, use its user-assigned device name
+        # in the confirmation text; otherwise use the controller's location ID.
+        location_name = location_id
+        location_device = dr.async_get(self.hass).async_get_device(
+            {(DOMAIN, f"location_{location_id}")}
+        )
+        if location_device is not None:
+            location_name = (
+                location_device.name_by_user
+                or location_device.name
+                or location_id
+            )
+
+        self._discovery = {
+            CONF_HOST: host,
+            CONF_PORT: port,
+            "info": info,
+            "location_id": location_id,
+            "mac": mac,
+        }
+        self.context["title_placeholders"] = {"name": device_name}
+        self._set_confirm_only()
+        return self.async_show_form(
+            step_id="confirm",
+            description_placeholders={
+                "name": device_name,
+                "location": location_name,
+            },
+        )
+
+    async def async_step_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Create or update the location after user confirmation."""
+        if user_input is None:
+            return self.async_show_form(step_id="confirm")
+
+        discovery = self._discovery
         return await self._async_add_controller(
-            location_id, mac, host, port, info
+            discovery["location_id"],
+            discovery["mac"],
+            discovery[CONF_HOST],
+            discovery[CONF_PORT],
+            discovery["info"],
         )
 
     async def _async_read_device_info(
