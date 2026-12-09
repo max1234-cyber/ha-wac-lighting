@@ -299,6 +299,10 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     if existing_location is not None else ""
                 ),
                 "discovery_name": self._discovery_name or self._controller_name,
+                # Keep these explicit values available to translations that
+                # describe the controller and destination location directly.
+                "controller_name": self._controller.get(CONF_NAME, self._controller_name),
+                "location_name": self._location_name or self._location_id,
             },
         )
 
