@@ -75,9 +75,10 @@ async def test_prepare_controller_requires_location_id(hass):
         assert await flow._prepare_controller("host", 80) == "missing_location_id"
 
 
-async def test_zeroconf_flow_queries_controller_and_shows_confirmation(hass):
+async def test_zeroconf_flow_creates_entry_without_integration_confirmation(hass):
     flow = WACLightingConfigFlow()
     flow.hass = hass
+    flow._context = {}
     discovery = type(
         "Discovery", (),
         {
@@ -98,21 +99,17 @@ async def test_zeroconf_flow_queries_controller_and_shows_confirmation(hass):
             "result": 0, "locationId": "loc-1",
             "deviceName": "West Controller", "staMac": "08:A6:F7:6C:2A:4C",
         }),
+    ), patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
+        flow, "_abort_if_unique_id_configured"
     ):
         result = await flow.async_step_zeroconf(discovery)
 
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "confirm"
-    assert flow._controller[CONF_NAME] == "West Controller"
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "WAC Lighting loc-1"
+    assert result["data"][CONF_LOCATION_ID] == "loc-1"
+    assert result["data"][CONF_LOCATION_NAME] == "loc-1"
+    assert result["data"][CONF_CONTROLLERS][0][CONF_NAME] == "West Controller"
     assert flow._discovery_name == "WAC_CS_6C2A4C"
-    assert flow.context["title_placeholders"]["name"] == "WAC_CS_6C2A4C"
-
-    confirmation = await flow.async_step_confirm()
-    assert confirmation["type"] is FlowResultType.FORM
-    assert confirmation["description_placeholders"]["discovery_name"] == "WAC_CS_6C2A4C"
-    assert confirmation["description_placeholders"]["controller_name"] == "West Controller"
-    assert confirmation["description_placeholders"]["location_name"] == "loc-1"
-    assert "location_context" in confirmation["description_placeholders"]
 
 
 async def test_zeroconf_aborts_immediately_when_controller_is_already_added(hass):
