@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_USER
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -217,6 +218,7 @@ async def test_zeroconf_discovery_queries_once_and_uses_cached_details(hass):
         ip_address=ip_address("10.1.8.64"),
         port=80,
         name="WAC_CS_00_00_01._easylink._tcp.local.",
+        properties={"MAC": "02:00:00:00:00:01"},
     )
     with patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
         flow, "_abort_if_unique_id_configured"
@@ -331,14 +333,107 @@ async def test_zeroconf_suppresses_controller_already_in_location(hass):
     read_device_info.assert_not_awaited()
 
 
-def test_mac_suffix_from_zeroconf_name():
-    from custom_components.wac_lighting.config_flow import (
-        _mac_suffix_from_zeroconf_name,
-    )
 
-    assert _mac_suffix_from_zeroconf_name(
-        "WAC_CS_6C_2A_4C._easylink._tcp.local."
-    ) == "6C2A4C"
-    assert _mac_suffix_from_zeroconf_name(
-        "generic-controller._easylink._tcp.local."
-    ) is None
+async def test_zeroconf_ignored_mac_is_suppressed_before_api_call(hass):
+    ignored = MockConfigEntry(
+        domain=DOMAIN,
+        source=SOURCE_IGNORE,
+        unique_id="02:00:00:00:00:01",
+        title="Ignored WAC controller",
+        data={},
+    )
+    ignored.add_to_hass(hass)
+    flow = await _start_flow(hass)
+    discovery = SimpleNamespace(
+        ip_address=ip_address("10.1.8.64"),
+        port=80,
+        name="WAC_CS_00_00_01._easylink._tcp.local.",
+        properties={"MAC": "02-00-00-00-00-01"},
+    )
+    with patch.object(
+        WACApi, "read_device_info",
+        new=AsyncMock(side_effect=AssertionError("ignored discovery must not query API")),
+    ) as read_device_info:
+        result = await flow.async_step_zeroconf(discovery)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    read_device_info.assert_not_awaited()
+
+
+async def test_manual_setup_removes_matching_ignored_mac(hass):
+    ignored = MockConfigEntry(
+        domain=DOMAIN,
+        source=SOURCE_IGNORE,
+        unique_id="02:00:00:00:00:01",
+        title="Ignored WAC controller",
+        data={},
+    )
+    ignored.add_to_hass(hass)
+    flow = await _start_flow(hass)
+    with patch.object(
+        WACApi, "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0,
+            "locationId": "loc-1",
+            "staMac": "02-00-00-00-00-01",
+        }),
+    ), patch.object(
+        hass.config_entries, "async_reload", new=AsyncMock(return_value=True)
+    ):
+        result = await flow.async_step_user({CONF_HOST: "10.1.8.64", CONF_PORT: 80})
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert hass.config_entries.async_get_entry(ignored.entry_id) is None
+    assert result["unique_id"] == "loc-1"
+
+
+async def test_controller_mac_normalization_prevents_duplicate_record(hass):
+    existing = MockConfigEntry(
+        domain=DOMAIN,
+        title="loc-1",
+        unique_id="loc-1",
+        data={
+            CONF_LOCATION_ID: "loc-1",
+            CONF_CONTROLLERS: [{
+                "mac": "02-00-00-00-00-01",
+                "host": "10.1.8.63",
+                "port": 80,
+            }],
+        },
+        version=1,
+    )
+    existing.add_to_hass(hass)
+    flow = await _start_flow(hass)
+    with patch.object(
+        WACApi, "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0, "locationId": "loc-1",
+            "staMac": "02:00:00:00:00:01",
+        }),
+    ), patch.object(
+        hass.config_entries, "async_reload", new=AsyncMock(return_value=True)
+    ):
+        result = await flow.async_step_user({CONF_HOST: "10.1.8.64", CONF_PORT: 8080})
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "controller_updated"
+    assert len(existing.data[CONF_CONTROLLERS]) == 1
+    assert existing.data[CONF_CONTROLLERS][0]["mac"] == "02:00:00:00:00:01"
+
+
+async def test_location_unique_id_race_aborts_second_location_creation(hass):
+    flow = await _start_flow(hass)
+    with patch.object(
+        flow, "async_set_unique_id",
+        new=AsyncMock(side_effect=Exception("already_in_progress")),
+    ) as set_unique_id:
+        with pytest.raises(Exception, match="already_in_progress"):
+            await flow._async_add_controller(
+                "loc-race",
+                "02:00:00:00:00:01",
+                "10.1.8.64",
+                80,
+                {"deviceName": "East Controller"},
+            )
+    set_unique_id.assert_awaited_once_with("loc-race")
