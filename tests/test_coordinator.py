@@ -248,7 +248,8 @@ async def test_control_error_schedules_delayed_fixture_refresh_when_enabled(hass
     with pytest.raises(HomeAssistantError):
         await coordinator.async_control_fixture(mac, 4, {"status": True})
 
-    assert coordinator.async_set_updated_data.call_args.args[0][key]["state"]["status"] is False
+    assert coordinator.data[key]["state"]["status"] is False
+    coordinator.async_set_updated_data.assert_not_called()
     coordinator.apis[mac].read_fixture.assert_not_called()
     coordinator._schedule_fixture_refresh.assert_not_called()
 
@@ -274,8 +275,8 @@ async def test_group_control_error_schedules_refresh_for_members_when_enabled(ha
 
     await coordinator.async_control_group(8, {"status": True})
 
-    published = coordinator.async_set_updated_data.call_args.args[0]
-    assert all(published[key]["state"]["status"] is False for key in keys)
+    assert all(coordinator.data[key]["state"]["status"] is False for key in keys)
+    coordinator.async_set_updated_data.assert_not_called()
     coordinator.apis[mac].read_fixture.assert_not_called()
     coordinator._schedule_fixture_refresh.assert_not_called()
 
