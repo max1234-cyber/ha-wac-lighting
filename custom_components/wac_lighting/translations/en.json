@@ -4,6 +4,7 @@
       "controller_added": "The controller was added to the existing WAC location.",
       "controller_updated": "The controller connection was updated.",
       "controller_already_configured": "This controller is already configured under another WAC location.",
+      "already_configured": "This controller is already configured in Home Assistant.",
       "cannot_connect": "Could not connect to the confirmed WAC controller.",
       "missing_location_id": "The controller response did not contain a locationId.",
       "invalid_mac": "The controller did not return a valid station MAC address.",
