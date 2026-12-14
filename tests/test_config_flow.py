@@ -539,12 +539,26 @@ async def test_options_flow_defaults_to_current_fixture_poll_interval(hass):
     assert result["step_id"] == "init"
     schema = result["data_schema"].schema
     interval_key = next(key for key in schema if key.schema == CONF_FIXTURE_POLL_INTERVAL)
+    poll_key = next(key for key in schema if key.schema == CONF_POLL_AFTER_COMMUNICATION_FAILURE)
+    delay_key = next(key for key in schema if key.schema == CONF_POLL_DELAY)
     assert interval_key.default() == 90
-    assert schema({CONF_FIXTURE_POLL_INTERVAL: 45}) == {
-        CONF_FIXTURE_POLL_INTERVAL: 45
+    assert poll_key.default() is False
+    assert delay_key.default() == 30
+    assert schema({
+        CONF_POLL_AFTER_COMMUNICATION_FAILURE: True,
+        CONF_POLL_DELAY: 90,
+        CONF_FIXTURE_POLL_INTERVAL: 45,
+    }) == {
+        CONF_POLL_AFTER_COMMUNICATION_FAILURE: True,
+        CONF_POLL_DELAY: 90,
+        CONF_FIXTURE_POLL_INTERVAL: 45,
     }
     with pytest.raises(vol.Invalid):
-        schema({CONF_FIXTURE_POLL_INTERVAL: 4})
+        schema({
+            CONF_POLL_AFTER_COMMUNICATION_FAILURE: True,
+            CONF_POLL_DELAY: 90,
+            CONF_FIXTURE_POLL_INTERVAL: 4,
+        })
 
 
 async def test_options_flow_saves_fixture_poll_interval(hass):
@@ -560,7 +574,15 @@ async def test_options_flow_saves_fixture_poll_interval(hass):
     flow.hass = hass
     flow.handler = entry.entry_id
 
-    result = await flow.async_step_init({CONF_FIXTURE_POLL_INTERVAL: 45})
+    result = await flow.async_step_init({
+        CONF_POLL_AFTER_COMMUNICATION_FAILURE: True,
+        CONF_POLL_DELAY: 90,
+        CONF_FIXTURE_POLL_INTERVAL: 45,
+    })
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"] == {CONF_FIXTURE_POLL_INTERVAL: 45}
+    assert result["data"] == {
+        CONF_POLL_AFTER_COMMUNICATION_FAILURE: True,
+        CONF_POLL_DELAY: 90,
+        CONF_FIXTURE_POLL_INTERVAL: 45,
+    }
