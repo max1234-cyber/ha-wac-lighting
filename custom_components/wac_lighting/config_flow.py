@@ -338,7 +338,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @staticmethod
     def async_get_options_flow(config_entry):
         """Create the options flow for a WAC location."""
-        return WACLightingOptionsFlow(config_entry)
+        return WACLightingOptionsFlow()
 
 
 class WACLightingOptionsFlow(config_entries.OptionsFlow):
