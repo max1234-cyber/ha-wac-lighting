@@ -228,7 +228,8 @@ async def test_control_fixture_uses_state_from_control_response(hass, entry):
     assert coordinator.async_set_updated_data.call_args.args[0][(mac, 4)]["state"]["status"]
 
 
-async def test_control_error_schedules_delayed_fixture_refresh(hass, entry):
+async def test_control_error_schedules_delayed_fixture_refresh_when_enabled(hass, entry):
+    entry.data[CONF_POLL_AFTER_COMMUNICATION_FAILURE] = True
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
     key = (mac, 4)
@@ -250,7 +251,8 @@ async def test_control_error_schedules_delayed_fixture_refresh(hass, entry):
     )
 
 
-async def test_group_control_error_schedules_refresh_for_members(hass, entry):
+async def test_group_control_error_schedules_refresh_for_members_when_enabled(hass, entry):
+    entry.data[CONF_POLL_AFTER_COMMUNICATION_FAILURE] = True
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
     keys = [(mac, 1), (mac, 2)]
