@@ -54,6 +54,15 @@ When working in a Home Assistant or Open Home Foundation repository, also follow
 - Prefer API `deviceName` as the suggested Home Assistant child-device name.
 - Preserve user-assigned names in the Home Assistant device registry; do not overwrite a user's custom name during refresh/reload.
 
+### Command and state behavior
+
+- Publish optimistic fixture state to Home Assistant immediately when a fixture, group, or automation command is issued; do not wait for the controller's several-second response.
+- Group commands and automation group actions must update the state of each affected underlying fixture so individual fixture entities and aggregate group entities stay consistent.
+- If a successful command response omits fixture state, retain the optimistic state rather than issuing an immediate read.
+- If a controller returns an error for a control command, schedule a state refresh for the affected fixtures five seconds after the response. Do not immediately poll as part of the command path.
+- Conditional automations cannot be predicted from their definitions; reconcile their affected fixtures using the same five-second delayed refresh.
+- Protect newer commands from stale delayed refreshes with per-fixture version checks.
+
 ## Before changing architecture
 
 The following are deliberate choices: one config entry per location, multiple controllers per entry, location ID as config-entry unique ID, MAC as physical-controller identity, and controller device names initially sourced from `deviceName`. Do not replace these with per-controller config entries, mDNS-based config-entry IDs, or redundant registry structures without explicit user approval.
