@@ -207,6 +207,7 @@ async def test_group_control_sends_to_each_controller_and_updates_members(hass):
         api.control_group = AsyncMock(return_value={"result": 0})
     coordinator.async_set_updated_data = MagicMock()
     await coordinator.async_control_group(9, {"status": True})
+    await hass.async_block_till_done()
     for api in coordinator.apis.values():
         api.control_group.assert_awaited_once_with(9, {"status": True})
     published = coordinator.async_set_updated_data.call_args.args[0]
@@ -224,6 +225,8 @@ async def test_control_fixture_uses_state_from_control_response(hass, entry):
     coordinator.apis[mac].read_fixture = AsyncMock()
     coordinator.async_set_updated_data = MagicMock()
     await coordinator.async_control_fixture(mac, 4, {"status": True})
+    coordinator.apis[mac].control_fixture.assert_not_awaited()
+    await hass.async_block_till_done()
     coordinator.apis[mac].read_fixture.assert_not_called()
     assert coordinator.async_set_updated_data.call_args.args[0][(mac, 4)]["state"]["status"]
 
@@ -243,6 +246,7 @@ async def test_control_error_schedules_delayed_fixture_refresh_when_enabled(hass
     coordinator.async_set_updated_data = MagicMock()
 
     await coordinator.async_control_fixture(mac, 4, {"status": True})
+    await hass.async_block_till_done()
 
     assert coordinator.async_set_updated_data.call_args.args[0][key]["state"]["status"] is True
     coordinator.apis[mac].read_fixture.assert_not_called()
@@ -271,6 +275,7 @@ async def test_group_control_error_schedules_refresh_for_members_when_enabled(ha
     coordinator.async_set_updated_data = MagicMock()
 
     await coordinator.async_control_group(8, {"status": True})
+    await hass.async_block_till_done()
 
     published = coordinator.async_set_updated_data.call_args.args[0]
     assert all(published[key]["state"]["status"] is True for key in keys)
@@ -289,6 +294,7 @@ async def test_control_without_response_state_keeps_optimistic_state(hass, entry
     coordinator.apis[mac].read_fixture = AsyncMock()
     coordinator.async_set_updated_data = MagicMock()
     await coordinator.async_control_fixture(mac, 4, {"status": True})
+    await hass.async_block_till_done()
     coordinator.apis[mac].read_fixture.assert_not_called()
     assert coordinator.async_set_updated_data.call_args.args[0][key]["state"]["status"]
 
@@ -318,6 +324,7 @@ async def test_poll_response_cannot_overwrite_newer_control(hass, entry):
         setattr(coordinator, "data", data), published.append(data)
     )
     await coordinator.async_control_fixture(mac, 1, {"status": True})
+    await hass.async_block_till_done()
     release.set()
     result = await poll
     assert result[key]["state"]["status"] is True
@@ -404,6 +411,7 @@ async def test_coordinator_activates_automation_on_all_matching_controllers(hass
     for api in coordinator.apis.values():
         api.control_automation = AsyncMock(return_value={"result": 0})
     await coordinator.async_activate_automation(7)
+    await hass.async_block_till_done()
     for api in coordinator.apis.values():
         api.control_automation.assert_awaited_once_with(7)
 
@@ -441,6 +449,7 @@ async def test_standard_automation_optimistically_updates_fixture_and_group_memb
     coordinator.async_set_updated_data = MagicMock()
 
     await coordinator.async_activate_automation(4)
+    await hass.async_block_till_done()
 
     published = coordinator.async_set_updated_data.call_args.args[0]
     assert published[fixture_key]["state"] == {"status": True, "level": 5000}
@@ -468,6 +477,7 @@ async def test_conditional_automation_uses_regular_polling_after_success(hass, e
     coordinator.async_set_updated_data = MagicMock()
 
     await coordinator.async_activate_automation(5)
+    await hass.async_block_till_done()
 
     coordinator.apis[mac].read_fixture.assert_not_called()
     coordinator._schedule_fixture_refresh.assert_not_called()
@@ -650,6 +660,7 @@ async def test_standard_group_automation_applies_real_rgb_group_state(hass, entr
     coordinator.async_set_updated_data = MagicMock()
 
     await coordinator.async_activate_automation(69)
+    await hass.async_block_till_done()
 
     published = coordinator.async_set_updated_data.call_args.args[0]
     for key in keys:
@@ -682,6 +693,7 @@ async def test_standard_fixture_automation_applies_large_fixture_address(hass, e
     coordinator.async_set_updated_data = MagicMock()
 
     await coordinator.async_activate_automation(67)
+    await hass.async_block_till_done()
 
     published = coordinator.async_set_updated_data.call_args.args[0]
     assert published[key]["state"] == fixture_state
@@ -713,6 +725,7 @@ async def test_all_off_builtin_group_relies_on_regular_polling(hass, entry):
     coordinator.async_set_updated_data = MagicMock()
 
     await coordinator.async_activate_automation(255)
+    await hass.async_block_till_done()
 
     coordinator.apis[mac].read_fixture.assert_not_called()
     coordinator._schedule_fixture_refresh.assert_not_called()
@@ -742,6 +755,7 @@ async def test_standard_automation_fixture_overrides_group_state(hass, entry):
     coordinator.async_set_updated_data = MagicMock()
 
     await coordinator.async_activate_automation(69)
+    await hass.async_block_till_done()
 
     assert coordinator.async_set_updated_data.call_args.args[0][key]["state"] == {
         "status": False, "level": 3100
