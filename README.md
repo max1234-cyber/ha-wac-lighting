@@ -59,17 +59,12 @@ Unsupported fixture types, wall stations, controllers, and fans are not exposed 
 
 ### Command handling and state updates
 
-Every fixture, group, and automation command **waits for the controller response** before Home Assistant updates the affected fixture state. Return code **0** is treated as a successful command. Return code **-6** (SCM communication error) is also treated optimistically: the requested state is applied in Home Assistant because the controller may have accepted the command even though communication with the SCM failed. Other return codes are treated as command failures; the previous Home Assistant state is retained and the error is logged.
-
-During initial setup of a new WAC location, you can optionally enable **Poll controller after communication failure** and choose how many seconds to wait before repolling. This is disabled by default. When enabled, a command returning **-6** triggers one delayed read of the affected fixtures; the delay is configurable from 1 to 3600 seconds. The read reconciles Home Assistant with the controller's actual reported state. Adding another controller to an existing location does not change that location's setting.
-
-The regular **Light fixture polling frequency** is configurable in seconds (5–3600), and defaults to **60 seconds**. Set it during initial setup or later from the integration's **Configure** menu. Changing it reloads the integration so the new interval takes effect. This setting controls regular fixture-state polling; the hourly inventory reconciliation and optional delayed recovery poll remain separate.
+Every fixture, group, and automation command **waits for the controller response** before Home Assistant updates the affected fixture state. The regular **Light fixture polling frequency** is configurable in seconds (5–3600), and defaults to **60 seconds**. Set it during initial setup or later from the integration's **Configure** menu. Changing it reloads the integration so the new interval takes effect. This setting controls regular fixture-state polling; the hourly inventory reconciliation and optional delayed recovery poll remain separate.
 
 Communication errors are still logged and reflected in controller diagnostics regardless of this setting. For group and automation commands spanning multiple controllers, each controller's response is handled independently.
 
 ### Automatic updates
 
-- Fixture state is polled at the configurable interval (60 seconds by default).
 - The integration performs a full inventory reconciliation hourly, checking controller information, fixture inventory and details, and group inventory and membership.
 - Added or removed fixtures, renamed groups, and changed group membership are reconciled automatically.
 - If a controller is temporarily unreachable, its last-known fixtures and group memberships are retained until a later successful scan.
@@ -78,17 +73,6 @@ Communication errors are still logged and reflected in controller diagnostics re
 ### Controller diagnostics
 
 Each controller has diagnostic sensor entities for connection status and available metadata, including firmware/protocol/hardware information, signal strength, and API request/success/error counters when reported or available. The Connection sensor also exposes the full latest `/device` response and connection details in its attributes.
-
-API request payloads and response bodies are available in DEBUG logs. To enable them, add this to `configuration.yaml` and restart Home Assistant:
-
-```yaml
-logger:
-  default: warning
-  logs:
-    custom_components.wac_lighting: debug
-```
-
-Disable debug logging after troubleshooting; response bodies may contain device and fixture details.
 
 ## 3. Tested fixture and automation types
 
