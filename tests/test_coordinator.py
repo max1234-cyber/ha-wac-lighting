@@ -113,14 +113,24 @@ async def test_coordinator_polls_every_60_seconds(hass, entry):
     assert WACDataUpdateCoordinator(hass, entry).update_interval == timedelta(seconds=60)
 
 
-async def test_coordinator_prefers_polling_options_over_entry_data(hass, entry):
-    entry.data[CONF_POLL_AFTER_COMMUNICATION_FAILURE] = False
-    entry.data[CONF_POLL_DELAY] = 15
-    entry.options = {
-        CONF_POLL_AFTER_COMMUNICATION_FAILURE: True,
-        CONF_POLL_DELAY: 90,
-        CONF_FIXTURE_POLL_INTERVAL: 120,
-    }
+async def test_coordinator_prefers_polling_options_over_entry_data(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_LOCATION_ID: "loc-1",
+            CONF_CONTROLLERS: [
+                {"mac": "00:11:22:33:44:55", "host": "host", "port": 80}
+            ],
+            CONF_POLL_AFTER_COMMUNICATION_FAILURE: False,
+            CONF_POLL_DELAY: 15,
+        },
+        options={
+            CONF_POLL_AFTER_COMMUNICATION_FAILURE: True,
+            CONF_POLL_DELAY: 90,
+            CONF_FIXTURE_POLL_INTERVAL: 120,
+        },
+        version=1,
+    )
 
     coordinator = WACDataUpdateCoordinator(hass, entry)
 
