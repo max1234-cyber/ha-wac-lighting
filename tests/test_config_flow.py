@@ -92,6 +92,29 @@ async def test_setup_form_only_requests_host_and_port(hass):
     }
 
 
+async def test_manual_setup_persists_enabled_poll_and_custom_delay(hass):
+    flow = await _start_flow(hass)
+    with patch.object(
+        WACApi,
+        "read_device_info",
+        new=AsyncMock(return_value={
+            "result": 0, "locationId": "loc-1", "staMac": "02:00:00:00:00:01"
+        }),
+    ), patch.object(flow, "async_set_unique_id", new=AsyncMock()), patch.object(
+        flow, "_abort_if_unique_id_configured"
+    ):
+        result = await flow.async_step_user({
+            CONF_HOST: "192.0.2.10",
+            CONF_PORT: 80,
+            CONF_POLL_AFTER_COMMUNICATION_FAILURE: True,
+            CONF_POLL_DELAY: 90,
+        })
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_POLL_AFTER_COMMUNICATION_FAILURE] is True
+    assert result["data"][CONF_POLL_DELAY] == 90
+
+
 async def test_setup_rejects_missing_location_id(hass):
     flow = await _start_flow(hass)
     with patch.object(
