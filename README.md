@@ -1,5 +1,5 @@
 # WAC Lighting for Home Assistant
-<a href="https://github.com/max1234-cyber/ha-wac-lighting/actions/workflows/validate.yml"><img src="https://img.shields.io/github/actions/workflow/status/max1234-cyber/gaposa_linkit/validate.yml?label=validation" alt="Validation"></a>
+<a href="https://github.com/max1234-cyber/ha-wac-lighting/actions/workflows/validate.yml"><img src="https://img.shields.io/github/actions/workflow/status/max1234-cyber/ha-wac-lighting/validate.yml?label=validation" alt="Validation"></a>
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com)
   
 An unofficial local integration for WAC Lighting ColorScaping controllers.
@@ -27,7 +27,7 @@ You can add a controller in either of two ways:
 - **Automatic discovery:** When Home Assistant discovers a WAC controller on the local network, select its discovery card and confirm that you want to configure it.
 - **Manual setup:** Choose WAC Lighting from **Add integration** and enter the controller's IP address or hostname (port 80 by default).
 
-After you confirm a discovered controller—or submit the manual connection details—the integration queries the controller's `/device` endpoint. It uses the returned `staMac` as the controller identity, `locationId` to associate controllers belonging to the same installation, and `deviceName` as the suggested Home Assistant device name. You can edit the name and select an area during setup.
+During setup, the integration retrieves the controller's device information. It uses `staMac` to identify the controller, `locationId` to associate controllers belonging to the same installation, and `deviceName` as the suggested Home Assistant device name. You can customize the controller's name and assign an area later in Home Assistant's device settings.
 
 To add another controller, repeat the process. If it reports the same `locationId`, it is added to the existing location. A different `locationId` creates a separate location.
 
@@ -124,7 +124,7 @@ WAC location (one Home Assistant device)
 ```
 
 - **Location device:** One logical device for each WAC `locationId`. It is the parent of the physical controller devices. Location-wide group lights are associated with this device.
-- **Controller devices:** One child device for each physical controller, identified by its `staMac`. The controller's name and area are assigned during setup and can be changed later in Home Assistant's device settings. Its diagnostic sensors are attached to this device.
+- **Controller devices:** One child device for each physical controller, identified by its `staMac`. The controller's suggested name is taken from its device information. You can customize its name and assign an area later in Home Assistant's device settings. Its diagnostic sensors are attached to this device.
 - **Fixture lights:** Each supported fixture is associated with the controller it belongs to. Entity identity includes the location, controller MAC, and fixture address, so the same fixture address on two controllers does not collide.
 - **Group lights:** A WAC group is represented once per location, even if multiple controllers report that group. Its entity is associated with the location device.
 
