@@ -716,7 +716,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
         self._async_apply_optimistic_states(desired)
         self.hass.async_create_task(
             self._async_send_automation(
-                address, controllers, affected, versions, dynamic_controllers
+                address, controllers, affected, versions
             )
         )
 
@@ -726,7 +726,6 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
         controllers: list[str],
         affected: set[FixtureKey],
         versions: dict[FixtureKey, int],
-        dynamic_controllers: set[str],
     ) -> None:
         """Activate an automation in the background and optionally reconcile errors."""
         failed_controllers: set[str] = set()
