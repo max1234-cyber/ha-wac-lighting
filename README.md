@@ -61,11 +61,11 @@ Unsupported fixture types, wall stations, controllers, and fans are not exposed 
 
 ### Command handling and state updates
 
-Commands use **optimistic, fire-and-forget state updates by default**. Home Assistant updates the affected fixture entities immediately and dispatches the controller request in the background, so the HA service call does not wait for the controller response. This intentionally differs from the WAC app's controller-confirmed interaction: the immediate HA state represents the requested state, not proof that the controller applied it. The controller's reported state is reconciled by the regular 60-second polling cycle.
+Every fixture, group, and automation command **waits for the controller response** before Home Assistant updates the affected fixture state. Return code **0** is treated as a successful command. Return code **-6** (SCM communication error) is also treated optimistically: the requested state is applied in Home Assistant because the controller may have accepted the command even though communication with the SCM failed. Other return codes are treated as command failures; the previous Home Assistant state is retained and the error is logged.
 
-During initial setup of a new WAC location, you can optionally enable **Poll controller after communication failure** and choose how many seconds to wait before repolling. This is disabled by default. When enabled, a failed command triggers one delayed read of the affected fixtures; the delay is configurable from 1 to 3600 seconds. This is a recovery read, not a guarantee that the controller has finished applying the command. Adding another controller to an existing location does not change that location's setting.
+During initial setup of a new WAC location, you can optionally enable **Poll controller after communication failure** and choose how many seconds to wait before repolling. This is disabled by default. When enabled, a command returning **-6** triggers one delayed read of the affected fixtures; the delay is configurable from 1 to 3600 seconds. The read reconciles Home Assistant with the controller's actual reported state. Adding another controller to an existing location does not change that location's setting.
 
-Communication errors are still logged and reflected in controller diagnostics regardless of this setting.
+Communication errors are still logged and reflected in controller diagnostics regardless of this setting. For group and automation commands spanning multiple controllers, each controller's response is handled independently.
 
 ### Automatic updates
 
