@@ -18,14 +18,14 @@
     "step": {
       "confirm": {
         "title": "{name}",
-        "description": "Controller: {name}\nWAC location: {location}\n\nAdd this controller to Home Assistant?\\n\\nCommands update Home Assistant optimistically by default. Enable polling after communication failures if you want the integration to read the controller again after a delay.",
+        "description": "Controller: {name}\\nWAC location: {location}\\n\\nAdd this controller to Home Assistant?\\n\\nCommands wait for the controller response. Return code 0 or -6 updates Home Assistant to the requested state. You can optionally enable a delayed controller poll when the response is -6.",
         "data": {
           "poll_after_communication_failure": "Poll controller after communication failure",
           "poll_delay": "Wait before repolling (seconds)"
         }
       },
       "user": {
-        "description": "Enter the controller's IP address or hostname. Its location ID and hardware identity are read automatically from the controller. Commands use optimistic fire-and-forget updates by default; enable the optional delayed controller poll below if you want a recovery read after communication failures.",
+        "description": "Enter the controller's IP address or hostname. Its location ID and hardware identity are read automatically from the controller. Commands wait for the controller response; return code 0 or -6 updates Home Assistant to the requested state. Enable the optional delayed controller poll below to reconcile state after a -6 communication response.",
         "data": {
           "host": "IP address or hostname",
           "port": "Port",
