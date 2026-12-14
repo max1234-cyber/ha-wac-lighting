@@ -115,10 +115,10 @@ WAC automation types are handled as follows:
 | WAC automation type | Type code | Integration behavior |
 | --- | ---: | --- |
 | Standard | 1 | Activates the automation and optimistically applies its configured group and fixture states. |
-| Occupancy | 2 | Activates the automation, then reads fixture states to determine the actual outcome of its conditional behavior. |
-| Daylight | 3 | Activates the automation, then reads fixture states rather than predicting a dynamic result. |
+| Occupancy | 2 | Activates the automation; the resulting fixture states are picked up by normal 60-second polling. |
+| Daylight | 3 | Activates the automation; the resulting fixture states are picked up by normal 60-second polling. |
 
-Unit tests cover standard automation behavior, including fixture actions, group actions, group/fixture precedence, and the built-in all-off group refresh, as well as occupancy automation refresh behavior. Daylight automation uses the same conditional-refresh path but does not yet have a dedicated unit test.
+Unit tests cover standard automation behavior, including fixture actions, group actions, and group/fixture precedence, as well as conditional automation handling. Conditional outcomes are not predicted or immediately polled; normal state polling reconciles them. The optional delayed read is reserved for communication failures.
 
 ## 4. Devices and entities
 
