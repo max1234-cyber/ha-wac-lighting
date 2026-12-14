@@ -14,12 +14,12 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import (
     CONF_CONTROLLERS,
+    CONF_FIXTURE_POLL_INTERVAL,
     CONF_LOCATION_ID,
     CONF_POLL_AFTER_COMMUNICATION_FAILURE,
     CONF_POLL_DELAY,
-    CONF_FIXTURE_POLL_INTERVAL,
-    DEFAULT_POLL_DELAY,
     DEFAULT_FIXTURE_POLL_INTERVAL,
+    DEFAULT_POLL_DELAY,
     DOMAIN,
 )
 
