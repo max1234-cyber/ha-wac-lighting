@@ -41,6 +41,8 @@
     "step": {
       "init": {
         "data": {
+          "poll_after_communication_failure": "Poll after communication failure",
+          "poll_delay": "Poll delay after failure (seconds)",
           "fixture_poll_interval": "Light fixture polling frequency (seconds)"
         }
       }
