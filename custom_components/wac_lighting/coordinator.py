@@ -624,6 +624,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
         definitions = automation.get("definitions", {})
         desired_by_controller: dict[str, dict[FixtureKey, dict[str, Any]]] = {}
         dynamic_by_controller: dict[str, set[FixtureKey]] = {}
+        versions_by_controller: dict[str, dict[FixtureKey, int]] = {}
         for mac in controllers:
             definition = definitions.get(mac, automation)
             try:
@@ -668,6 +669,11 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                     dynamic.update(key for key in self._fixture_keys if key[0] == mac)
             desired_by_controller[mac] = desired
             dynamic_by_controller[mac] = dynamic
+            versions_by_controller[mac] = {}
+            for key in set(desired) | dynamic:
+                version = self._fixture_versions.get(key, 0) + 1
+                self._fixture_versions[key] = version
+                versions_by_controller[mac][key] = version
 
         async def activate(mac: str):
             try:
@@ -677,23 +683,22 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
 
         results = await asyncio.gather(*(activate(mac) for mac in controllers))
         for mac, response, error in results:
+            versions = versions_by_controller[mac]
+            current_keys = {
+                key for key, version in versions.items()
+                if self._fixture_versions.get(key, 0) == version
+            }
             if error is not None:
                 self.controller_errors[mac] = str(error)
                 _LOGGER.warning("WAC automation %s on %s failed: %s", address, mac, error)
                 continue
             assert response is not None
-            keys = set(desired_by_controller[mac]) | dynamic_by_controller[mac]
-            versions: dict[FixtureKey, int] = {}
-            for key in keys:
-                versions[key] = self._fixture_versions.get(key, 0) + 1
-                self._fixture_versions[key] = versions[key]
-            self._async_apply_optimistic_states(desired_by_controller[mac])
+            self._async_apply_optimistic_states({
+                key: state for key, state in desired_by_controller[mac].items()
+                if key in current_keys
+            })
             if str(response.get("result")) == "-6":
-                self._schedule_fixture_refresh(
-                    {key for key, version in versions.items()
-                     if self._fixture_versions.get(key, 0) == version},
-                    f"automation {address}",
-                )
+                self._schedule_fixture_refresh(current_keys, f"automation {address}")
             else:
                 self.controller_errors[mac] = None
 
@@ -704,6 +709,11 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
             raise HomeAssistantError(f"Unknown WAC group {address}")
         members: list[FixtureKey] = list(group["members"])
         controllers = sorted(group["controllers"])
+        versions: dict[FixtureKey, int] = {}
+        for key in members:
+            version = self._fixture_versions.get(key, 0) + 1
+            self._fixture_versions[key] = version
+            versions[key] = version
 
         async def control(mac: str):
             try:
@@ -713,22 +723,21 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
 
         results = await asyncio.gather(*(control(mac) for mac in controllers))
         for mac, response, error in results:
-            controller_members = [key for key in members if key[0] == mac]
+            controller_members = [
+                key for key in members
+                if key[0] == mac and self._fixture_versions.get(key, 0) == versions[key]
+            ]
             if error is not None:
                 self.controller_errors[mac] = str(error)
                 _LOGGER.warning("WAC group control %s on %s failed: %s", address, mac, error)
                 continue
             assert response is not None
-            versions: dict[FixtureKey, int] = {}
-            for key in controller_members:
-                versions[key] = self._fixture_versions.get(key, 0) + 1
-                self._fixture_versions[key] = versions[key]
-            self._async_apply_optimistic_states({key: state for key in controller_members})
+            self._async_apply_optimistic_states({
+                key: state for key in controller_members
+            })
             if str(response.get("result")) == "-6":
                 self._schedule_fixture_refresh(
-                    {key for key, version in versions.items()
-                     if self._fixture_versions.get(key, 0) == version},
-                    f"group control {address}",
+                    set(controller_members), f"group control {address}"
                 )
             else:
                 self.controller_errors[mac] = None
