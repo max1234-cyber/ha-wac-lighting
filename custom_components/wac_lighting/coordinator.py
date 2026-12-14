@@ -506,12 +506,32 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
         """Control one fixture and publish its resulting state."""
         key = (mac, address)
         self._fixture_versions[key] = self._fixture_versions.get(key, 0) + 1
-        response = await self.apis[mac].control_fixture(address, state)
-        returned_state = response.get("state")
+        control_error: HomeAssistantError | None = None
+        try:
+            response = await self.apis[mac].control_fixture(address, state)
+            returned_state = response.get("state")
+        except HomeAssistantError as err:
+            # Some WAC firmware applies the command but returns an error
+            # response. Verify the actual fixture state before failing the
+            # Home Assistant service call.
+            control_error = err
+            returned_state = None
+
         if not isinstance(returned_state, dict):
-            fixture = await self.apis[mac].read_fixture(address)
-            returned_state = fixture.get("state")
+            try:
+                fixture = await self.apis[mac].read_fixture(address)
+                returned_state = fixture.get("state")
+            except HomeAssistantError as refresh_error:
+                if control_error is not None:
+                    raise HomeAssistantError(
+                        f"{control_error}; unable to verify fixture {address}: "
+                        f"{refresh_error}"
+                    ) from control_error
+                raise
+
         if not isinstance(returned_state, dict):
+            if control_error is not None:
+                raise control_error
             raise HomeAssistantError(
                 f"WAC API did not return state for fixture {address}"
             )
@@ -642,14 +662,51 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
         for key in members:
             self._fixture_versions[key] = self._fixture_versions.get(key, 0) + 1
         controllers = sorted(group["controllers"])
-        await asyncio.gather(*(
-            self.apis[mac].control_group(address, state) for mac in controllers
-        ))
+        errors: list[HomeAssistantError] = []
+
+        async def control_controller(mac: str) -> None:
+            try:
+                await self.apis[mac].control_group(address, state)
+            except HomeAssistantError as err:
+                errors.append(err)
+
+        await asyncio.gather(*(control_controller(mac) for mac in controllers))
         updated = dict(self.data or {})
-        for key in members:
-            current = dict(updated.get(key, {}))
-            current_state = dict(current.get("state") or {})
-            current_state.update(state)
-            current["state"] = current_state
-            updated[key] = current
+
+        if errors:
+            # A group command can be applied even when the controller returns
+            # an error. Read every member from its owning controller so the
+            # group entity reflects the real, potentially mixed, outcome.
+            refresh_errors: list[HomeAssistantError] = []
+
+            async def refresh_member(key: FixtureKey) -> None:
+                mac, fixture_address = key
+                try:
+                    fixture = await self.apis[mac].read_fixture(fixture_address)
+                    actual_state = fixture.get("state")
+                    if not isinstance(actual_state, dict):
+                        raise HomeAssistantError(
+                            f"WAC API did not return state for fixture {fixture_address}"
+                        )
+                    current = dict(updated.get(key, {}))
+                    current["controller_mac"] = mac
+                    current["state"] = actual_state
+                    updated[key] = current
+                except HomeAssistantError as err:
+                    refresh_errors.append(err)
+
+            await asyncio.gather(*(refresh_member(key) for key in members))
+            if refresh_errors:
+                raise HomeAssistantError(
+                    f"{errors[0]}; unable to verify all members of WAC group "
+                    f"{address}: {refresh_errors[0]}"
+                ) from errors[0]
+        else:
+            for key in members:
+                current = dict(updated.get(key, {}))
+                current_state = dict(current.get("state") or {})
+                current_state.update(state)
+                current["state"] = current_state
+                updated[key] = current
+
         self.async_set_updated_data(updated)
