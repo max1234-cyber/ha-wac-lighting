@@ -20,6 +20,8 @@ from custom_components.wac_lighting.const import (
     CONF_LOCATION_ID,
     CONF_POLL_AFTER_COMMUNICATION_FAILURE,
     CONF_POLL_DELAY,
+    CONF_FIXTURE_POLL_INTERVAL,
+    DEFAULT_FIXTURE_POLL_INTERVAL,
     DOMAIN,
 )
 from custom_components.wac_lighting.coordinator import WACApi
@@ -79,6 +81,7 @@ async def test_manual_setup_creates_location_with_minimal_controller_data(hass):
         }],
         CONF_POLL_AFTER_COMMUNICATION_FAILURE: False,
         CONF_POLL_DELAY: 30,
+        CONF_FIXTURE_POLL_INTERVAL: DEFAULT_FIXTURE_POLL_INTERVAL,
     }
 
 
@@ -88,7 +91,8 @@ async def test_setup_form_includes_optional_recovery_settings(hass):
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "user"
     assert {key.schema for key in result["data_schema"].schema} == {
-        CONF_HOST, CONF_PORT, CONF_POLL_AFTER_COMMUNICATION_FAILURE, CONF_POLL_DELAY
+        CONF_HOST, CONF_PORT, CONF_POLL_AFTER_COMMUNICATION_FAILURE, CONF_POLL_DELAY,
+        CONF_FIXTURE_POLL_INTERVAL,
     }
 
 
@@ -108,11 +112,13 @@ async def test_manual_setup_persists_enabled_poll_and_custom_delay(hass):
             CONF_PORT: 80,
             CONF_POLL_AFTER_COMMUNICATION_FAILURE: True,
             CONF_POLL_DELAY: 90,
+            CONF_FIXTURE_POLL_INTERVAL: 120,
         })
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_POLL_AFTER_COMMUNICATION_FAILURE] is True
     assert result["data"][CONF_POLL_DELAY] == 90
+    assert result["data"][CONF_FIXTURE_POLL_INTERVAL] == 120
 
 
 async def test_setup_rejects_missing_location_id(hass):
@@ -261,7 +267,8 @@ async def test_zeroconf_discovery_queries_once_and_uses_cached_details(hass):
         assert discovered["type"] is FlowResultType.FORM
         assert discovered["step_id"] == "confirm"
         assert {key.schema for key in discovered["data_schema"].schema} == {
-            CONF_POLL_AFTER_COMMUNICATION_FAILURE, CONF_POLL_DELAY
+            CONF_POLL_AFTER_COMMUNICATION_FAILURE, CONF_POLL_DELAY,
+            CONF_FIXTURE_POLL_INTERVAL,
         }
         assert flow.context["title_placeholders" == {"name": "WAC_CS_00_00_01"}
         assert discovered["description_placeholders"] == {
@@ -277,6 +284,7 @@ async def test_zeroconf_discovery_queries_once_and_uses_cached_details(hass):
         assert result["data"][CONF_CONTROLLERS][0]["device_name"] == "WAC_CS_00_00_01"
         assert result["data"][CONF_POLL_AFTER_COMMUNICATION_FAILURE] is False
         assert result["data"][CONF_POLL_DELAY] == 30
+        assert result["data"][CONF_FIXTURE_POLL_INTERVAL] == DEFAULT_FIXTURE_POLL_INTERVAL
         read_device_info.assert_awaited_once()
 
 async def test_zeroconf_adds_second_controller_to_existing_location(hass):
@@ -504,3 +512,46 @@ async def test_unignored_controller_can_be_discovered_again(hass):
     assert result["step_id"] == "confirm"
     assert flow.unique_id == "02:00:00:00:00:01"
     read_device_info.assert_awaited_once()
+
+
+
+async def test_options_flow_defaults_to_current_fixture_poll_interval(hass):
+    from custom_components.wac_lighting.config_flow import WACLightingOptionsFlow
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_LOCATION_ID: "loc-1",
+            CONF_CONTROLLERS: [],
+            CONF_FIXTURE_POLL_INTERVAL: 90,
+        },
+        version=1,
+    )
+    flow = WACLightingOptionsFlow(entry)
+    flow.hass = hass
+
+    result = await flow.async_step_init()
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "init"
+    schema = result["data_schema"].schema
+    interval_key = next(key for key in schema if key.schema == CONF_FIXTURE_POLL_INTERVAL)
+    assert schema[interval_key] == vol.All(int, vol.Range(min=5, max=3600))
+    assert interval_key.default() == 90
+
+
+async def test_options_flow_saves_fixture_poll_interval(hass):
+    from custom_components.wac_lighting.config_flow import WACLightingOptionsFlow
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_LOCATION_ID: "loc-1", CONF_CONTROLLERS: []},
+        version=1,
+    )
+    flow = WACLightingOptionsFlow(entry)
+    flow.hass = hass
+
+    result = await flow.async_step_init({CONF_FIXTURE_POLL_INTERVAL: 45})
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {CONF_FIXTURE_POLL_INTERVAL: 45}
