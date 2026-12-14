@@ -781,6 +781,18 @@ async def test_manual_controller_refresh_updates_diagnostics_and_fixture_states(
     assert set(coordinator._fixture_keys) == {other_key, old_key, (mac, 3)}
     assert coordinator.controller_errors[mac] is None
 
+async def test_delayed_fixture_refresh_is_disabled_by_default(hass, entry):
+    """Fire-and-forget is the default; errors do not schedule a special read."""
+    coordinator = WACDataUpdateCoordinator(hass, entry)
+    key = ("00:11:22:33:44:55", 4)
+    coordinator._fixture_keys = [key]
+    coordinator.hass.async_create_task = MagicMock()
+
+    coordinator._schedule_fixture_refresh({key}, "fixture control 4")
+
+    coordinator.hass.async_create_task.assert_not_called()
+
+
 async def test_delayed_fixture_refresh_updates_state_after_five_seconds(
     hass, entry, monkeypatch
 ):
