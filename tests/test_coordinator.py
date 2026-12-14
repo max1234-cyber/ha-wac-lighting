@@ -12,7 +12,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.wac_lighting.const import (
     CONF_CONTROLLERS, CONF_LOCATION_ID, CONF_POLL_AFTER_COMMUNICATION_FAILURE,
-    CONF_POLL_DELAY, DOMAIN,
+    CONF_POLL_DELAY, CONF_FIXTURE_POLL_INTERVAL, DOMAIN,
 )
 from custom_components.wac_lighting.coordinator import WACApi, WACDataUpdateCoordinator
 
@@ -960,3 +960,17 @@ async def test_group_control_handles_controller_responses_independently(hass):
     coordinator._schedule_fixture_refresh.assert_called_once_with(
         {east_key}, "group control 9"
     )
+
+
+
+def test_coordinator_uses_configured_fixture_poll_interval(hass, entry):
+    entry.options = {CONF_FIXTURE_POLL_INTERVAL: 45}
+    coordinator = WACDataUpdateCoordinator(hass, entry)
+    assert coordinator.fixture_poll_interval == 45
+    assert coordinator.update_interval == timedelta(seconds=45)
+
+
+def test_coordinator_defaults_fixture_poll_interval_to_sixty_seconds(hass, entry):
+    coordinator = WACDataUpdateCoordinator(hass, entry)
+    assert coordinator.fixture_poll_interval == 60
+    assert coordinator.update_interval == timedelta(seconds=60)
