@@ -349,6 +349,16 @@ class WACLightingOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
 
+        current_poll_after_failure = self.config_entry.options.get(
+            CONF_POLL_AFTER_COMMUNICATION_FAILURE,
+            self.config_entry.data.get(
+                CONF_POLL_AFTER_COMMUNICATION_FAILURE, False
+            ),
+        )
+        current_poll_delay = self.config_entry.options.get(
+            CONF_POLL_DELAY,
+            self.config_entry.data.get(CONF_POLL_DELAY, DEFAULT_POLL_DELAY),
+        )
         current_interval = self.config_entry.options.get(
             CONF_FIXTURE_POLL_INTERVAL,
             self.config_entry.data.get(
@@ -358,6 +368,13 @@ class WACLightingOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema({
+                vol.Required(
+                    CONF_POLL_AFTER_COMMUNICATION_FAILURE,
+                    default=current_poll_after_failure,
+                ): bool,
+                vol.Required(
+                    CONF_POLL_DELAY, default=current_poll_delay
+                ): vol.All(int, vol.Range(min=1, max=3600)),
                 vol.Required(
                     CONF_FIXTURE_POLL_INTERVAL, default=current_interval
                 ): vol.All(int, vol.Range(min=5, max=3600)),
