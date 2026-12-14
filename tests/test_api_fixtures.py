@@ -1,6 +1,9 @@
 """JSON-backed contract tests for the WAC controller REST API."""
 from __future__ import annotations
 
+import pytest
+from homeassistant.exceptions import HomeAssistantError
+
 from custom_components.wac_lighting.coordinator import WACApi
 
 
@@ -77,3 +80,22 @@ async def test_fixture_control_action_four_payload_and_response(session, wac_api
     assert session.post.call_args.kwargs["json"] == {
         "action": 4, "addr": 4101, "state": {"status": True, "level": 6000}
     }
+
+
+
+async def test_fixture_command_preserves_scm_communication_error(session):
+    api = WACApi(session, "192.0.2.10", 80)
+    session.post.return_value = FixtureResponse({"result": -6, "action": 4})
+    response = await api.control_fixture(4101, {"status": True})
+    assert response["result"] == -6
+    assert api.request_errors == 1
+    assert api.request_successes == 0
+    assert "SCM communication error" in api.last_error
+
+
+async def test_read_request_still_rejects_scm_communication_error(session):
+    api = WACApi(session, "192.0.2.10", 80)
+    session.post.return_value = FixtureResponse({"result": "-6", "action": 3})
+    with pytest.raises(HomeAssistantError, match="SCM communication error"):
+        await api.read_fixture(4101)
+    assert api.request_errors == 1
