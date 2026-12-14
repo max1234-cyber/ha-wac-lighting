@@ -18,10 +18,10 @@ from custom_components.wac_lighting.config_flow import (
 )
 from custom_components.wac_lighting.const import (
     CONF_CONTROLLERS,
+    CONF_FIXTURE_POLL_INTERVAL,
     CONF_LOCATION_ID,
     CONF_POLL_AFTER_COMMUNICATION_FAILURE,
     CONF_POLL_DELAY,
-    CONF_FIXTURE_POLL_INTERVAL,
     DEFAULT_FIXTURE_POLL_INTERVAL,
     DOMAIN,
 )
