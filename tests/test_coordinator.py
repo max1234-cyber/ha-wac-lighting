@@ -225,31 +225,33 @@ async def test_control_fixture_uses_state_from_control_response(hass, entry):
     assert coordinator.async_set_updated_data.call_args.args[0][(mac, 4)]["state"]["status"]
 
 
-async def test_control_error_reconciles_actual_fixture_state(hass, entry):
+async def test_control_error_schedules_delayed_fixture_refresh(hass, entry):
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
     key = (mac, 4)
+    coordinator._fixture_keys = [key]
     coordinator.data = {key: {"addr": 4, "state": {"status": False}}}
     coordinator.apis[mac].control_fixture = AsyncMock(
         side_effect=HomeAssistantError("WAC API action failed")
     )
-    coordinator.apis[mac].read_fixture = AsyncMock(
-        return_value={"addr": 4, "state": {"status": True, "red": 20, "green": 40, "blue": 60}}
-    )
+    coordinator.apis[mac].read_fixture = AsyncMock()
+    coordinator._schedule_fixture_refresh = MagicMock()
     coordinator.async_set_updated_data = MagicMock()
 
     await coordinator.async_control_fixture(mac, 4, {"status": True})
 
-    coordinator.apis[mac].read_fixture.assert_awaited_once_with(4)
-    assert coordinator.async_set_updated_data.call_args.args[0][key]["state"] == {
-        "status": True, "red": 20, "green": 40, "blue": 60
-    }
+    assert coordinator.async_set_updated_data.call_args.args[0][key]["state"]["status"] is True
+    coordinator.apis[mac].read_fixture.assert_not_called()
+    coordinator._schedule_fixture_refresh.assert_called_once_with(
+        {key}, "fixture control 4"
+    )
 
 
-async def test_group_control_error_refreshes_member_states(hass, entry):
+async def test_group_control_error_schedules_refresh_for_members(hass, entry):
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
     keys = [(mac, 1), (mac, 2)]
+    coordinator._fixture_keys = keys
     coordinator.data = {
         key: {"addr": key[1], "state": {"status": False}} for key in keys
     }
@@ -259,32 +261,31 @@ async def test_group_control_error_refreshes_member_states(hass, entry):
     coordinator.apis[mac].control_group = AsyncMock(
         side_effect=HomeAssistantError("WAC API action failed")
     )
-    coordinator.apis[mac].read_fixture = AsyncMock(side_effect=[
-        {"addr": 1, "state": {"status": True, "level": 8000}},
-        {"addr": 2, "state": {"status": False, "level": 0}},
-    ])
+    coordinator.apis[mac].read_fixture = AsyncMock()
+    coordinator._schedule_fixture_refresh = MagicMock()
     coordinator.async_set_updated_data = MagicMock()
 
     await coordinator.async_control_group(8, {"status": True})
 
-    assert coordinator.apis[mac].read_fixture.await_count == 2
     published = coordinator.async_set_updated_data.call_args.args[0]
-    assert published[keys[0]]["state"] == {"status": True, "level": 8000}
-    assert published[keys[1]]["state"] == {"status": False, "level": 0}
+    assert all(published[key]["state"]["status"] is True for key in keys)
+    coordinator.apis[mac].read_fixture.assert_not_called()
+    coordinator._schedule_fixture_refresh.assert_called_once_with(
+        set(keys), "group control 8"
+    )
 
 
-async def test_control_falls_back_to_single_fixture_query(hass, entry):
+async def test_control_without_response_state_keeps_optimistic_state(hass, entry):
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
-    coordinator.data = {(mac, 4): {"addr": 4, "type": 0, "state": {"status": False}}}
+    key = (mac, 4)
+    coordinator.data = {key: {"addr": 4, "type": 0, "state": {"status": False}}}
     coordinator.apis[mac].control_fixture = AsyncMock(return_value={"result": 0})
-    coordinator.apis[mac].read_fixture = AsyncMock(
-        return_value={"addr": 4, "state": {"status": True}}
-    )
+    coordinator.apis[mac].read_fixture = AsyncMock()
     coordinator.async_set_updated_data = MagicMock()
     await coordinator.async_control_fixture(mac, 4, {"status": True})
-    coordinator.apis[mac].read_fixture.assert_awaited_once_with(4)
-    assert coordinator.async_set_updated_data.call_args.args[0][(mac, 4)]["state"]["status"]
+    coordinator.apis[mac].read_fixture.assert_not_called()
+    assert coordinator.async_set_updated_data.call_args.args[0][key]["state"]["status"]
 
 
 async def test_poll_response_cannot_overwrite_newer_control(hass, entry):
@@ -442,7 +443,7 @@ async def test_standard_automation_optimistically_updates_fixture_and_group_memb
     coordinator.apis[mac].control_automation.assert_awaited_once_with(4)
 
 
-async def test_conditional_automation_refreshes_actual_fixture_state(hass, entry):
+async def test_conditional_automation_schedules_delayed_refresh(hass, entry):
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
     key = (mac, 1)
@@ -457,16 +458,16 @@ async def test_conditional_automation_refreshes_actual_fixture_state(hass, entry
         }
     }
     coordinator.apis[mac].control_automation = AsyncMock(return_value={"result": 0})
-    coordinator.apis[mac].read_fixture = AsyncMock(
-        return_value={"addr": 1, "state": {"status": True, "level": 7500}}
-    )
+    coordinator.apis[mac].read_fixture = AsyncMock()
+    coordinator._schedule_fixture_refresh = MagicMock()
     coordinator.async_set_updated_data = MagicMock()
 
     await coordinator.async_activate_automation(5)
 
-    coordinator.apis[mac].read_fixture.assert_awaited_once_with(1)
-    published = coordinator.async_set_updated_data.call_args.args[0]
-    assert published[key]["state"] == {"status": True, "level": 7500}
+    coordinator.apis[mac].read_fixture.assert_not_called()
+    coordinator._schedule_fixture_refresh.assert_called_once_with(
+        {key}, "automation 5"
+    )
 
 
 async def test_list_automations_preserves_real_wac_standard_definitions(session):
