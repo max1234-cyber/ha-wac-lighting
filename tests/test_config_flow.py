@@ -271,7 +271,7 @@ async def test_zeroconf_discovery_queries_once_and_uses_cached_details(hass):
             CONF_POLL_AFTER_COMMUNICATION_FAILURE, CONF_POLL_DELAY,
             CONF_FIXTURE_POLL_INTERVAL,
         }
-        assert flow.context["title_placeholders" == {"name": "WAC_CS_00_00_01"}
+        assert flow.context["title_placeholders"] == {"name": "WAC_CS_00_00_01"}
         assert discovered["description_placeholders"] == {
             "name": "WAC_CS_00_00_01",
             "location": "loc-1",
