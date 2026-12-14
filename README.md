@@ -118,7 +118,7 @@ WAC automation types are handled as follows:
 | --- | ---: | --- |
 | Standard | 1 | Activates the automation and optimistically applies its configured group and fixture states. |
 | Occupancy | 2 | Activates the automation; the resulting fixture states are picked up by normal fixture-state polling. |
-| Daylight | 3 | Activates the automation; the resulting fixture states are picked up by normal 60-second polling. |
+| Daylight | 3 | Activates the automation; the resulting fixture states are picked up by normal fixture-state polling. |
 
 Unit tests cover standard automation behavior, including fixture actions, group actions, and group/fixture precedence, as well as conditional automation handling. Conditional outcomes are not predicted or immediately polled; normal state polling reconciles them. The optional delayed read is reserved for communication failures.
 
