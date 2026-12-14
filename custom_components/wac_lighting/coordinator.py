@@ -12,7 +12,14 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .const import CONF_CONTROLLERS, CONF_LOCATION_ID, DOMAIN
+from .const import (
+    CONF_CONTROLLERS,
+    CONF_LOCATION_ID,
+    CONF_POLL_AFTER_COMMUNICATION_FAILURE,
+    CONF_POLL_DELAY,
+    DEFAULT_POLL_DELAY,
+    DOMAIN,
+)
 
 _LOGGER = logging.getLogger(__name__)
 FixtureKey = tuple[str, int]
@@ -199,6 +206,12 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
 
     def __init__(self, hass: HomeAssistant, entry) -> None:
         self.location_id = str(entry.data[CONF_LOCATION_ID])
+        self.poll_after_communication_failure = bool(
+            entry.data.get(CONF_POLL_AFTER_COMMUNICATION_FAILURE, False)
+        )
+        self.poll_delay = max(
+            1, min(3600, int(entry.data.get(CONF_POLL_DELAY, DEFAULT_POLL_DELAY)))
+        )
         self.controllers: dict[str, dict[str, Any]] = {
             item["mac"]: dict(item) for item in entry.data[CONF_CONTROLLERS]
         }
@@ -520,7 +533,9 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
     def _schedule_fixture_refresh(
         self, keys: set[FixtureKey], reason: str
     ) -> None:
-        """Refresh affected fixtures once, five seconds after a control error."""
+        """Refresh affected fixtures once after a configured communication failure."""
+        if not self.poll_after_communication_failure:
+            return
         versions = {
             key: self._fixture_versions.get(key, 0)
             for key in keys
@@ -530,7 +545,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
             return
 
         async def refresh_after_delay() -> None:
-            await asyncio.sleep(5)
+            await asyncio.sleep(self.poll_delay)
             updated = dict(self.data or {})
             changed = False
             for key, version in versions.items():
@@ -566,7 +581,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
     async def async_control_fixture(
         self, mac: str, address: int, state: dict[str, Any]
     ) -> None:
-        """Optimistically control one fixture and reconcile errors after a delay."""
+        """Optimistically control one fixture; optionally reconcile communication errors."""
         key = (mac, address)
         self._fixture_versions[key] = self._fixture_versions.get(key, 0) + 1
         self._async_apply_optimistic_states({key: state})
@@ -576,7 +591,9 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
         except HomeAssistantError as err:
             _LOGGER.warning(
                 "WAC fixture control %s on %s returned an error; "
-                "will refresh its state in 5 seconds: %s",
+                "poll-after-failure is %s (delay %ss): %s",
+                self.poll_after_communication_failure,
+                self.poll_delay,
                 address, mac, err,
             )
             self._schedule_fixture_refresh({key}, f"fixture control {address}")
@@ -593,7 +610,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
             self.async_set_updated_data(updated)
 
     async def async_activate_automation(self, address: int) -> None:
-        """Activate an automation with optimistic states and delayed reconciliation."""
+        """Activate an automation with optimistic states and optional error recovery."""
         automation = self.automations.get(address)
         if automation is None:
             raise HomeAssistantError(f"Unknown WAC automation {address}")
@@ -688,13 +705,16 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 failed_controllers.add(mac)
                 _LOGGER.warning(
                     "WAC automation %s on %s returned an error; "
-                    "will reconcile affected fixtures in 5 seconds: %s",
-                    address, mac, err,
+                    "poll-after-failure is %s (delay %ss): %s",
+                    address, mac, self.poll_after_communication_failure,
+                    self.poll_delay, err,
                 )
 
         await asyncio.gather(*(activate_controller(mac) for mac in controllers))
 
-        refresh_keys = set(requires_refresh)
+        # Conditional automation outcomes are reconciled by normal polling;
+        # the optional delayed read is reserved for command communication errors.
+        refresh_keys: set[FixtureKey] = set()
         for mac in failed_controllers:
             refresh_keys.update(key for key in affected if key[0] == mac)
             if mac in dynamic_controllers:
@@ -707,7 +727,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
             )
 
     async def async_control_group(self, address: int, state: dict[str, Any]) -> None:
-        """Optimistically control a group and reconcile failed controllers later."""
+        """Optimistically control a group with optional communication-error recovery."""
         group = self.groups.get(address)
         if group is None:
             raise HomeAssistantError(f"Unknown WAC group {address}")
@@ -728,8 +748,9 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 failed_controllers.add(mac)
                 _LOGGER.warning(
                     "WAC group control %s on %s returned an error; "
-                    "will reconcile its fixtures in 5 seconds: %s",
-                    address, mac, err,
+                    "poll-after-failure is %s (delay %ss): %s",
+                    address, mac, self.poll_after_communication_failure,
+                    self.poll_delay, err,
                 )
 
         await asyncio.gather(*(control_controller(mac) for mac in controllers))
