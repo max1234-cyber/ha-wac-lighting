@@ -64,6 +64,16 @@ def entry():
     )
 
 
+def _entry_with_settings(entry, *, data=None, options=None):
+    """Return a config entry with immutable settings supplied at construction."""
+    return MockConfigEntry(
+        domain=entry.domain,
+        data={**entry.data, **(data or {})},
+        options=options or {},
+        version=entry.version,
+    )
+
+
 async def test_post_sends_json_and_returns_success(session):
     session.post.return_value = MockResponse({"result": 0, "ok": True})
     result = await WACApi(session, "10.1.8.64", 80).post("/fixture", {"action": 5})
@@ -262,7 +272,6 @@ async def test_control_fixture_uses_state_from_control_response(hass, entry):
 
 
 async def test_control_error_schedules_delayed_fixture_refresh_when_enabled(hass, entry):
-    entry.data[CONF_POLL_AFTER_COMMUNICATION_FAILURE] = True
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
     key = (mac, 4)
@@ -285,7 +294,9 @@ async def test_control_error_schedules_delayed_fixture_refresh_when_enabled(hass
 
 
 async def test_group_control_error_schedules_refresh_for_members_when_enabled(hass, entry):
-    entry.data[CONF_POLL_AFTER_COMMUNICATION_FAILURE] = True
+    entry = _entry_with_settings(
+        entry, data={CONF_POLL_AFTER_COMMUNICATION_FAILURE: True}
+    )
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
     keys = [(mac, 1), (mac, 2)]
@@ -843,8 +854,13 @@ async def test_delayed_fixture_refresh_updates_state_after_five_seconds(
 
     sleep = AsyncMock()
     monkeypatch.setattr(coordinator_module.asyncio, "sleep", sleep)
-    entry.data[CONF_POLL_AFTER_COMMUNICATION_FAILURE] = True
-    entry.data[CONF_POLL_DELAY] = 17
+    entry = _entry_with_settings(
+        entry,
+        data={
+            CONF_POLL_AFTER_COMMUNICATION_FAILURE: True,
+            CONF_POLL_DELAY: 17,
+        },
+    )
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
     key = (mac, 4)
@@ -940,7 +956,9 @@ async def test_optimistic_state_helper_handles_empty_and_unknown_fixtures(hass, 
 
 
 async def test_fixture_control_code_minus_six_updates_state_and_schedules_poll(hass, entry):
-    entry.data[CONF_POLL_AFTER_COMMUNICATION_FAILURE] = True
+    entry = _entry_with_settings(
+        entry, data={CONF_POLL_AFTER_COMMUNICATION_FAILURE: True}
+    )
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
     key = (mac, 4)
@@ -993,14 +1011,16 @@ async def test_group_control_handles_controller_responses_independently(hass):
 
 
 
-def test_coordinator_uses_configured_fixture_poll_interval(hass, entry):
-    entry.options = {CONF_FIXTURE_POLL_INTERVAL: 45}
+async def test_coordinator_uses_configured_fixture_poll_interval(hass, entry):
+    entry = _entry_with_settings(
+        entry, options={CONF_FIXTURE_POLL_INTERVAL: 45}
+    )
     coordinator = WACDataUpdateCoordinator(hass, entry)
     assert coordinator.fixture_poll_interval == 45
     assert coordinator.update_interval == timedelta(seconds=45)
 
 
-def test_coordinator_defaults_fixture_poll_interval_to_sixty_seconds(hass, entry):
+async def test_coordinator_defaults_fixture_poll_interval_to_sixty_seconds(hass, entry):
     coordinator = WACDataUpdateCoordinator(hass, entry)
     assert coordinator.fixture_poll_interval == 60
     assert coordinator.update_interval == timedelta(seconds=60)
