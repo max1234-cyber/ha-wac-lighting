@@ -18,13 +18,19 @@
     "step": {
       "confirm": {
         "title": "{name}",
-        "description": "Controller: {name}\nWAC location: {location}\n\nAdd this controller to Home Assistant?"
+        "description": "Controller: {name}\nWAC location: {location}\n\nAdd this controller to Home Assistant?\\n\\nCommands update Home Assistant optimistically by default. Enable polling after communication failures if you want the integration to read the controller again after a delay.",
+        "data": {
+          "poll_after_communication_failure": "Poll controller after communication failure",
+          "poll_delay": "Wait before repolling (seconds)"
+        }
       },
       "user": {
         "description": "Enter the controller's IP address or hostname. Its location ID and hardware identity are read automatically from the controller.",
         "data": {
           "host": "IP address or hostname",
-          "port": "Port"
+          "port": "Port",
+          "poll_after_communication_failure": "Poll controller after communication failure",
+          "poll_delay": "Wait before repolling (seconds)"
         },
         "title": "Add WAC controller"
       }
