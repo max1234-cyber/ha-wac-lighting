@@ -608,6 +608,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
             return
         self._async_apply_optimistic_states({key: state})
         if str(response.get("result")) == "-6":
+            self.controller_errors[mac] = self.apis[mac].last_error
             self._schedule_fixture_refresh({key}, f"fixture control {address}")
         else:
             self.controller_errors[mac] = None
@@ -698,6 +699,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 if key in current_keys
             })
             if str(response.get("result")) == "-6":
+                self.controller_errors[mac] = self.apis[mac].last_error
                 self._schedule_fixture_refresh(current_keys, f"automation {address}")
             else:
                 self.controller_errors[mac] = None
@@ -736,6 +738,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 key: state for key in controller_members
             })
             if str(response.get("result")) == "-6":
+                self.controller_errors[mac] = self.apis[mac].last_error
                 self._schedule_fixture_refresh(
                     set(controller_members), f"group control {address}"
                 )
