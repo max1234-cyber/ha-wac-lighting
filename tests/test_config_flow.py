@@ -549,9 +549,10 @@ async def test_options_flow_defaults_to_current_fixture_poll_interval(hass):
     interval_key = next(key for key in markers if key.schema == CONF_FIXTURE_POLL_INTERVAL)
     poll_key = next(key for key in markers if key.schema == CONF_POLL_AFTER_COMMUNICATION_FAILURE)
     delay_key = next(key for key in markers if key.schema == CONF_POLL_DELAY)
-    assert interval_key.default == 90
-    assert poll_key.default is False
-    assert delay_key.default == 30
+    defaults = schema({})
+    assert defaults[CONF_FIXTURE_POLL_INTERVAL] == 90
+    assert defaults[CONF_POLL_AFTER_COMMUNICATION_FAILURE] is False
+    assert defaults[CONF_POLL_DELAY] == 30
     assert schema({
         CONF_POLL_AFTER_COMMUNICATION_FAILURE: True,
         CONF_POLL_DELAY: 90,
