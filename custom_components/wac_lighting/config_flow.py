@@ -18,6 +18,9 @@ from .const import (
     CONF_CONTROLLERS,
     CONF_DEVICE_NAME,
     CONF_LOCATION_ID,
+    CONF_POLL_AFTER_COMMUNICATION_FAILURE,
+    CONF_POLL_DELAY,
+    DEFAULT_POLL_DELAY,
     DEFAULT_PORT,
     DOMAIN,
 )
@@ -94,7 +97,9 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     await self.async_set_unique_id(mac)
                     self._abort_if_unique_id_configured()
                     return await self._async_add_controller(
-                        location_id, mac, host, port, info
+                        location_id, mac, host, port, info,
+                        bool(user_input.get(CONF_POLL_AFTER_COMMUNICATION_FAILURE, False)),
+                        int(user_input.get(CONF_POLL_DELAY, DEFAULT_POLL_DELAY)),
                     )
 
         return self.async_show_form(
@@ -102,6 +107,12 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema({
                 vol.Required(CONF_HOST): str,
                 vol.Optional(CONF_PORT, default=DEFAULT_PORT): int,
+                vol.Optional(
+                    CONF_POLL_AFTER_COMMUNICATION_FAILURE, default=False
+                ): bool,
+                vol.Optional(
+                    CONF_POLL_DELAY, default=DEFAULT_POLL_DELAY
+                ): vol.All(int, vol.Range(min=1, max=3600)),
             }),
             errors=errors,
         )
@@ -184,6 +195,10 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             "mac": mac,
             "device_name": device_name,
             "location_name": location_name,
+            "is_new_location": not any(
+                str(entry.data.get(CONF_LOCATION_ID, "")) == location_id
+                for entry in self._async_current_entries()
+            ),
         }
         return self._async_show_discovery_confirmation()
 
@@ -201,6 +216,8 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             discovery[CONF_HOST],
             discovery[CONF_PORT],
             discovery["info"],
+            bool(user_input.get(CONF_POLL_AFTER_COMMUNICATION_FAILURE, False)),
+            int(user_input.get(CONF_POLL_DELAY, DEFAULT_POLL_DELAY)),
         )
 
     def _async_show_discovery_confirmation(
@@ -214,6 +231,14 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "name": discovery["device_name"],
                 "location": discovery["location_name"],
             },
+            data_schema=(vol.Schema({
+                vol.Optional(
+                    CONF_POLL_AFTER_COMMUNICATION_FAILURE, default=False
+                ): bool,
+                vol.Optional(
+                    CONF_POLL_DELAY, default=DEFAULT_POLL_DELAY
+                ): vol.All(int, vol.Range(min=1, max=3600)),
+            }) if discovery["is_new_location"] else vol.Schema({})),
         )
 
     async def _async_read_device_info(
@@ -230,6 +255,8 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         host: str,
         port: int,
         info: dict[str, Any],
+        poll_after_communication_failure: bool = False,
+        poll_delay: int = DEFAULT_POLL_DELAY,
     ) -> config_entries.ConfigFlowResult:
         """Create a location entry or add/update one of its controllers."""
         controller = {
@@ -292,5 +319,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data={
                 CONF_LOCATION_ID: location_id,
                 CONF_CONTROLLERS: [controller],
+                CONF_POLL_AFTER_COMMUNICATION_FAILURE: poll_after_communication_failure,
+                CONF_POLL_DELAY: poll_delay,
             },
         )
