@@ -61,7 +61,7 @@ Unsupported fixture types, wall stations, controllers, and fans are not exposed 
 
 ### Command handling and state updates
 
-Commands use **optimistic, fire-and-forget state updates by default**. Home Assistant updates the affected fixture entities immediately when a fixture, group, or automation command is issued; it does not wait for the controller to confirm the change. This keeps controls responsive and avoids frequent WAC communication errors causing the integration to discard the requested state. The controller's reported state is reconciled by the regular 60-second polling cycle.
+Commands use **optimistic, fire-and-forget state updates by default**. Home Assistant updates the affected fixture entities immediately and dispatches the controller request in the background, so the HA service call does not wait for the controller response. This intentionally differs from the WAC app's controller-confirmed interaction: the immediate HA state represents the requested state, not proof that the controller applied it. The controller's reported state is reconciled by the regular 60-second polling cycle.
 
 During initial setup of a new WAC location, you can optionally enable **Poll controller after communication failure** and choose how many seconds to wait before repolling. This is disabled by default. When enabled, a failed command triggers one delayed read of the affected fixtures; the delay is configurable from 1 to 3600 seconds. This is a recovery read, not a guarantee that the controller has finished applying the command. Adding another controller to an existing location does not change that location's setting.
 
