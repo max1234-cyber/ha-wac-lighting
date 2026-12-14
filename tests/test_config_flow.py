@@ -69,6 +69,9 @@ async def test_manual_setup_creates_location_with_minimal_controller_data(hass):
             CONF_HOST: "192.0.2.10",
             CONF_PORT: 80,
         })
+        assert result["type"] is FlowResultType.FORM
+        assert result["step_id"] == "confirm"
+        result = await flow.async_step_confirm({})
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "loc-1"
@@ -92,8 +95,7 @@ async def test_setup_form_includes_optional_recovery_settings(hass):
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "user"
     assert {key.schema for key in result["data_schema"].schema} == {
-        CONF_HOST, CONF_PORT, CONF_POLL_AFTER_COMMUNICATION_FAILURE, CONF_POLL_DELAY,
-        CONF_FIXTURE_POLL_INTERVAL,
+        CONF_HOST, CONF_PORT,
     }
 
 
@@ -111,6 +113,9 @@ async def test_manual_setup_persists_enabled_poll_and_custom_delay(hass):
         result = await flow.async_step_user({
             CONF_HOST: "192.0.2.10",
             CONF_PORT: 80,
+        })
+        assert result["type"] is FlowResultType.FORM
+        result = await flow.async_step_confirm({
             CONF_POLL_AFTER_COMMUNICATION_FAILURE: True,
             CONF_POLL_DELAY: 90,
             CONF_FIXTURE_POLL_INTERVAL: 120,
@@ -424,6 +429,8 @@ async def test_manual_setup_removes_matching_ignored_mac(hass):
         hass.config_entries, "async_reload", new=AsyncMock(return_value=True)
     ):
         result = await flow.async_step_user({CONF_HOST: "192.0.2.10", CONF_PORT: 80})
+        assert result["type"] is FlowResultType.FORM
+        result = await flow.async_step_confirm({})
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert hass.config_entries.async_get_entry(ignored.entry_id) is None
