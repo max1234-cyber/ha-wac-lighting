@@ -500,61 +500,113 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 updated[key] = {**updated.get(key, {}), **fixture}
         return updated
 
+    def _async_apply_optimistic_states(
+        self, states: dict[FixtureKey, dict[str, Any]]
+    ) -> None:
+        """Publish requested fixture states immediately, before controller I/O."""
+        if not states:
+            return
+        updated = dict(self.data or {})
+        for key, state in states.items():
+            if key not in updated:
+                continue
+            current = dict(updated[key])
+            current_state = dict(current.get("state") or {})
+            current_state.update(state)
+            current["state"] = current_state
+            updated[key] = current
+        self.async_set_updated_data(updated)
+
+    def _schedule_fixture_refresh(
+        self, keys: set[FixtureKey], reason: str
+    ) -> None:
+        """Refresh affected fixtures once, five seconds after a control error."""
+        versions = {
+            key: self._fixture_versions.get(key, 0)
+            for key in keys
+            if key in self._fixture_keys
+        }
+        if not versions:
+            return
+
+        async def refresh_after_delay() -> None:
+            await asyncio.sleep(5)
+            updated = dict(self.data or {})
+            changed = False
+            for key, version in versions.items():
+                if (
+                    key not in self._fixture_keys
+                    or self._fixture_versions.get(key, 0) != version
+                ):
+                    continue
+                mac, fixture_address = key
+                try:
+                    fixture = await self.apis[mac].read_fixture(fixture_address)
+                except HomeAssistantError as err:
+                    _LOGGER.warning(
+                        "Could not refresh WAC fixture %s on %s after %s: %s",
+                        fixture_address, mac, reason, err,
+                    )
+                    continue
+                if (
+                    key not in self._fixture_keys
+                    or self._fixture_versions.get(key, 0) != version
+                ):
+                    continue
+                current = dict(updated.get(key, {}))
+                current.update(fixture)
+                current["controller_mac"] = mac
+                updated[key] = current
+                changed = True
+            if changed:
+                self.async_set_updated_data(updated)
+
+        self.hass.async_create_task(refresh_after_delay())
+
     async def async_control_fixture(
         self, mac: str, address: int, state: dict[str, Any]
     ) -> None:
-        """Control one fixture and publish its resulting state."""
+        """Optimistically control one fixture and reconcile errors after a delay."""
         key = (mac, address)
         self._fixture_versions[key] = self._fixture_versions.get(key, 0) + 1
-        control_error: HomeAssistantError | None = None
+        self._async_apply_optimistic_states({key: state})
+
         try:
             response = await self.apis[mac].control_fixture(address, state)
-            returned_state = response.get("state")
         except HomeAssistantError as err:
-            # Some WAC firmware applies the command but returns an error
-            # response. Verify the actual fixture state before failing the
-            # Home Assistant service call.
-            control_error = err
-            returned_state = None
-
-        if not isinstance(returned_state, dict):
-            try:
-                fixture = await self.apis[mac].read_fixture(address)
-                returned_state = fixture.get("state")
-            except HomeAssistantError as refresh_error:
-                if control_error is not None:
-                    raise HomeAssistantError(
-                        f"{control_error}; unable to verify fixture {address}: "
-                        f"{refresh_error}"
-                    ) from control_error
-                raise
-
-        if not isinstance(returned_state, dict):
-            if control_error is not None:
-                raise control_error
-            raise HomeAssistantError(
-                f"WAC API did not return state for fixture {address}"
+            _LOGGER.warning(
+                "WAC fixture control %s on %s returned an error; "
+                "will refresh its state in 5 seconds: %s",
+                address, mac, err,
             )
-        updated = dict(self.data or {})
-        current = dict(updated.get(key, {}))
-        current["controller_mac"] = mac
-        current["state"] = returned_state
-        updated[key] = current
-        self.controller_errors[mac] = None
-        self.async_set_updated_data(updated)
+            self._schedule_fixture_refresh({key}, f"fixture control {address}")
+            return
+
+        returned_state = response.get("state")
+        if isinstance(returned_state, dict):
+            updated = dict(self.data or {})
+            current = dict(updated.get(key, {}))
+            current["controller_mac"] = mac
+            current["state"] = returned_state
+            updated[key] = current
+            self.controller_errors[mac] = None
+            self.async_set_updated_data(updated)
 
     async def async_activate_automation(self, address: int) -> None:
-        """Activate an automation and publish its resulting fixture states."""
+        """Activate an automation with optimistic states and delayed reconciliation."""
         automation = self.automations.get(address)
         if automation is None:
             raise HomeAssistantError(f"Unknown WAC automation {address}")
         controllers = sorted(automation.get("controllers", set()))
         if not controllers:
-            raise HomeAssistantError(f"WAC automation {address} has no available controller")
+            raise HomeAssistantError(
+                f"WAC automation {address} has no available controller"
+            )
 
         definitions = automation.get("definitions", {})
         desired: dict[FixtureKey, dict[str, Any]] = {}
         requires_refresh: set[FixtureKey] = set()
+        dynamic_controllers: set[str] = set()
 
         for mac in controllers:
             definition = definitions.get(mac, automation)
@@ -563,15 +615,16 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
             except (TypeError, ValueError):
                 automation_type = 1
 
-            # Occupancy and daylight automations are conditional/dynamic. The
-            # activation response does not identify the selected outcome.
+            # Conditional automations cannot be predicted from their definition.
             if automation_type != 1:
-                requires_refresh.update(key for key in self._fixture_keys if key[0] == mac)
+                dynamic_controllers.add(mac)
+                requires_refresh.update(
+                    key for key in self._fixture_keys if key[0] == mac
+                )
                 continue
 
             fixed_actions = False
-            # WAC applies group states first, then fixture states. Process in
-            # that order so an explicit fixture action wins for shared members.
+            # WAC applies group states first, then fixture states.
             groups = definition.get("group", [])
             if isinstance(groups, list):
                 for item in groups:
@@ -583,14 +636,16 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                         continue
                     group = self.groups.get(group_address)
                     if group is None:
-                        # Built-in groups (notably AllOff/255) are omitted
-                        # from the normal group inventory, so read actual states.
+                        dynamic_controllers.add(mac)
                         requires_refresh.update(
                             key for key in self._fixture_keys if key[0] == mac
                         )
                         continue
-                    members = [key for key in group.get("members", []) if key[0] == mac]
+                    members = [
+                        key for key in group.get("members", []) if key[0] == mac
+                    ]
                     if not members:
+                        dynamic_controllers.add(mac)
                         requires_refresh.update(
                             key for key in self._fixture_keys if key[0] == mac
                         )
@@ -611,102 +666,75 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                     desired.setdefault(key, {}).update(item["state"])
                     fixed_actions = True
 
-            if not fixed_actions and not requires_refresh:
-                requires_refresh.update(key for key in self._fixture_keys if key[0] == mac)
+            if not fixed_actions and mac not in dynamic_controllers:
+                dynamic_controllers.add(mac)
+                requires_refresh.update(
+                    key for key in self._fixture_keys if key[0] == mac
+                )
 
         affected = set(desired) | requires_refresh
         for key in affected:
             self._fixture_versions[key] = self._fixture_versions.get(key, 0) + 1
 
-        # Do not publish any predicted state unless every controller confirms
-        # that the automation activation succeeded.
-        await asyncio.gather(*(
-            self.apis[mac].control_automation(address) for mac in controllers
-        ))
+        # Publish all known fixture/group outcomes before waiting for slow controllers.
+        self._async_apply_optimistic_states(desired)
 
-        updated = dict(self.data or {})
-        for key, state in desired.items():
-            current = dict(updated.get(key, {}))
-            current_state = dict(current.get("state") or {})
-            current_state.update(state)
-            current["state"] = current_state
-            updated[key] = current
-        if desired:
-            self.async_set_updated_data(updated)
+        failed_controllers: set[str] = set()
 
-        # For conditional automations, query the actual result immediately
-        # rather than guessing which occupancy/daylight branch was applied.
-        if requires_refresh:
-            refreshed = dict(self.data or {})
-            for mac, fixture_address in sorted(requires_refresh):
-                try:
-                    fixture = await self.apis[mac].read_fixture(fixture_address)
-                except HomeAssistantError as err:
-                    _LOGGER.warning(
-                        "Could not refresh fixture %s after WAC automation %s on %s: %s",
-                        fixture_address, address, mac, err,
-                    )
-                    continue
-                fixture["controller_mac"] = mac
-                current = dict(refreshed.get((mac, fixture_address), {}))
-                current.update(fixture)
-                refreshed[(mac, fixture_address)] = current
-            self.async_set_updated_data(refreshed)
+        async def activate_controller(mac: str) -> None:
+            try:
+                await self.apis[mac].control_automation(address)
+            except HomeAssistantError as err:
+                failed_controllers.add(mac)
+                _LOGGER.warning(
+                    "WAC automation %s on %s returned an error; "
+                    "will reconcile affected fixtures in 5 seconds: %s",
+                    address, mac, err,
+                )
+
+        await asyncio.gather(*(activate_controller(mac) for mac in controllers))
+
+        refresh_keys = set(requires_refresh)
+        for mac in failed_controllers:
+            refresh_keys.update(key for key in affected if key[0] == mac)
+            if mac in dynamic_controllers:
+                refresh_keys.update(
+                    key for key in self._fixture_keys if key[0] == mac
+                )
+        if refresh_keys:
+            self._schedule_fixture_refresh(
+                refresh_keys, f"automation {address}"
+            )
 
     async def async_control_group(self, address: int, state: dict[str, Any]) -> None:
-        """Control a location-wide group on every controller exposing it."""
+        """Optimistically control a group and reconcile failed controllers later."""
         group = self.groups.get(address)
         if group is None:
             raise HomeAssistantError(f"Unknown WAC group {address}")
         members: list[FixtureKey] = group["members"]
         for key in members:
             self._fixture_versions[key] = self._fixture_versions.get(key, 0) + 1
+
+        # Updating the underlying fixtures also updates the aggregate group entity.
+        self._async_apply_optimistic_states({key: state for key in members})
+
         controllers = sorted(group["controllers"])
-        errors: list[HomeAssistantError] = []
+        failed_controllers: set[str] = set()
 
         async def control_controller(mac: str) -> None:
             try:
                 await self.apis[mac].control_group(address, state)
             except HomeAssistantError as err:
-                errors.append(err)
+                failed_controllers.add(mac)
+                _LOGGER.warning(
+                    "WAC group control %s on %s returned an error; "
+                    "will reconcile its fixtures in 5 seconds: %s",
+                    address, mac, err,
+                )
 
         await asyncio.gather(*(control_controller(mac) for mac in controllers))
-        updated = dict(self.data or {})
-
-        if errors:
-            # A group command can be applied even when the controller returns
-            # an error. Read every member from its owning controller so the
-            # group entity reflects the real, potentially mixed, outcome.
-            refresh_errors: list[HomeAssistantError] = []
-
-            async def refresh_member(key: FixtureKey) -> None:
-                mac, fixture_address = key
-                try:
-                    fixture = await self.apis[mac].read_fixture(fixture_address)
-                    actual_state = fixture.get("state")
-                    if not isinstance(actual_state, dict):
-                        raise HomeAssistantError(
-                            f"WAC API did not return state for fixture {fixture_address}"
-                        )
-                    current = dict(updated.get(key, {}))
-                    current["controller_mac"] = mac
-                    current["state"] = actual_state
-                    updated[key] = current
-                except HomeAssistantError as err:
-                    refresh_errors.append(err)
-
-            await asyncio.gather(*(refresh_member(key) for key in members))
-            if refresh_errors:
-                raise HomeAssistantError(
-                    f"{errors[0]}; unable to verify all members of WAC group "
-                    f"{address}: {refresh_errors[0]}"
-                ) from errors[0]
-        else:
-            for key in members:
-                current = dict(updated.get(key, {}))
-                current_state = dict(current.get("state") or {})
-                current_state.update(state)
-                current["state"] = current_state
-                updated[key] = current
-
-        self.async_set_updated_data(updated)
+        if failed_controllers:
+            self._schedule_fixture_refresh(
+                {key for key in members if key[0] in failed_controllers},
+                f"group control {address}",
+            )
