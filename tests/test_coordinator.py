@@ -11,8 +11,12 @@ from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.wac_lighting.const import (
-    CONF_CONTROLLERS, CONF_LOCATION_ID, CONF_POLL_AFTER_COMMUNICATION_FAILURE,
-    CONF_POLL_DELAY, CONF_FIXTURE_POLL_INTERVAL, DOMAIN,
+    CONF_CONTROLLERS,
+    CONF_FIXTURE_POLL_INTERVAL,
+    CONF_LOCATION_ID,
+    CONF_POLL_AFTER_COMMUNICATION_FAILURE,
+    CONF_POLL_DELAY,
+    DOMAIN,
 )
 from custom_components.wac_lighting.coordinator import WACApi, WACDataUpdateCoordinator
 
