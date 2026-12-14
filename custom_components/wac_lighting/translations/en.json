@@ -17,16 +17,20 @@
     "step": {
       "confirm": {
         "title": "Confirm WAC controller",
-        "description": "Controller: {name}\\nWAC location: {location}\\n\\nAdd this controller to Home Assistant?\\n\\nCommands wait for the controller response. Return code 0 or -6 updates Home Assistant to the requested state. You can optionally enable a delayed controller poll when the response is -6.",
+        "description": "Controller: {name}\nWAC location: {location}\n\nAdd this controller to Home Assistant?",
         "data": {
+          "poll_after_communication_failure": "Poll after communication failure",
+          "poll_delay": "Poll delay after failure (seconds)",
           "fixture_poll_interval": "Light fixture polling frequency (seconds)"
         }
       },
       "user": {
-        "description": "Enter the controller's IP address or hostname. Its location ID and hardware identity are read automatically from the controller. Commands wait for the controller response; return code 0 or -6 updates Home Assistant to the requested state. Enable the optional delayed controller poll below to reconcile state after a -6 communication response.",
+        "description": "Enter the controller's IP address or hostname. Its location ID and hardware identity are read automatically from the controller.",
         "data": {
           "host": "IP address or hostname",
           "port": "Port",
+          "poll_after_communication_failure": "Poll after communication failure",
+          "poll_delay": "Poll delay after failure (seconds)",
           "fixture_poll_interval": "Light fixture polling frequency (seconds)"
         },
         "title": "Add WAC controller"
