@@ -20,7 +20,9 @@ from .const import (
     CONF_LOCATION_ID,
     CONF_POLL_AFTER_COMMUNICATION_FAILURE,
     CONF_POLL_DELAY,
+    CONF_FIXTURE_POLL_INTERVAL,
     DEFAULT_POLL_DELAY,
+    DEFAULT_FIXTURE_POLL_INTERVAL,
     DEFAULT_PORT,
     DOMAIN,
 )
@@ -100,6 +102,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         location_id, mac, host, port, info,
                         bool(user_input.get(CONF_POLL_AFTER_COMMUNICATION_FAILURE, False)),
                         int(user_input.get(CONF_POLL_DELAY, DEFAULT_POLL_DELAY)),
+                        int(user_input.get(CONF_FIXTURE_POLL_INTERVAL, DEFAULT_FIXTURE_POLL_INTERVAL)),
                     )
 
         return self.async_show_form(
@@ -113,6 +116,9 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Optional(
                     CONF_POLL_DELAY, default=DEFAULT_POLL_DELAY
                 ): vol.All(int, vol.Range(min=1, max=3600)),
+                vol.Optional(
+                    CONF_FIXTURE_POLL_INTERVAL, default=DEFAULT_FIXTURE_POLL_INTERVAL
+                ): vol.All(int, vol.Range(min=5, max=3600)),
             }),
             errors=errors,
         )
@@ -218,6 +224,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             discovery["info"],
             bool(user_input.get(CONF_POLL_AFTER_COMMUNICATION_FAILURE, False)),
             int(user_input.get(CONF_POLL_DELAY, DEFAULT_POLL_DELAY)),
+            int(user_input.get(CONF_FIXTURE_POLL_INTERVAL, DEFAULT_FIXTURE_POLL_INTERVAL)),
         )
 
     def _async_show_discovery_confirmation(
@@ -238,6 +245,9 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Optional(
                     CONF_POLL_DELAY, default=DEFAULT_POLL_DELAY
                 ): vol.All(int, vol.Range(min=1, max=3600)),
+                vol.Optional(
+                    CONF_FIXTURE_POLL_INTERVAL, default=DEFAULT_FIXTURE_POLL_INTERVAL
+                ): vol.All(int, vol.Range(min=5, max=3600)),
             }) if discovery["is_new_location"] else vol.Schema({})),
         )
 
@@ -257,6 +267,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         info: dict[str, Any],
         poll_after_communication_failure: bool = False,
         poll_delay: int = DEFAULT_POLL_DELAY,
+        fixture_poll_interval: int = DEFAULT_FIXTURE_POLL_INTERVAL,
     ) -> config_entries.ConfigFlowResult:
         """Create a location entry or add/update one of its controllers."""
         controller = {
@@ -321,5 +332,38 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_CONTROLLERS: [controller],
                 CONF_POLL_AFTER_COMMUNICATION_FAILURE: poll_after_communication_failure,
                 CONF_POLL_DELAY: poll_delay,
+                CONF_FIXTURE_POLL_INTERVAL: fixture_poll_interval,
             },
         )
+    @staticmethod
+    def async_get_options_flow(config_entry):
+        """Create the options flow for a WAC location."""
+        return WACLightingOptionsFlow(config_entry)
+
+
+class WACLightingOptionsFlow(config_entries.OptionsFlow):
+    """Manage polling settings for an existing WAC location."""
+
+    def __init__(self, config_entry) -> None:
+        self.config_entry = config_entry
+
+    async def async_step_init(self, user_input=None):
+        """Configure the regular fixture-state polling interval."""
+        if user_input is not None:
+            return self.async_create_entry(title="", data=user_input)
+
+        current_interval = self.config_entry.options.get(
+            CONF_FIXTURE_POLL_INTERVAL,
+            self.config_entry.data.get(
+                CONF_FIXTURE_POLL_INTERVAL, DEFAULT_FIXTURE_POLL_INTERVAL
+            ),
+        )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema({
+                vol.Required(
+                    CONF_FIXTURE_POLL_INTERVAL, default=current_interval
+                ): vol.All(int, vol.Range(min=5, max=3600)),
+            }),
+        )
+
