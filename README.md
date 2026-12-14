@@ -65,11 +65,13 @@ Every fixture, group, and automation command **waits for the controller response
 
 During initial setup of a new WAC location, you can optionally enable **Poll controller after communication failure** and choose how many seconds to wait before repolling. This is disabled by default. When enabled, a command returning **-6** triggers one delayed read of the affected fixtures; the delay is configurable from 1 to 3600 seconds. The read reconciles Home Assistant with the controller's actual reported state. Adding another controller to an existing location does not change that location's setting.
 
+The regular **Light fixture polling frequency** is configurable in seconds (5–3600), and defaults to **60 seconds**. Set it during initial setup or later from the integration's **Configure** menu. Changing it reloads the integration so the new interval takes effect. This setting controls regular fixture-state polling; the hourly inventory reconciliation and optional delayed recovery poll remain separate.
+
 Communication errors are still logged and reflected in controller diagnostics regardless of this setting. For group and automation commands spanning multiple controllers, each controller's response is handled independently.
 
 ### Automatic updates
 
-- Fixture state is polled every 60 seconds.
+- Fixture state is polled at the configurable interval (60 seconds by default).
 - The integration performs a full inventory reconciliation hourly, checking controller information, fixture inventory and details, and group inventory and membership.
 - Added or removed fixtures, renamed groups, and changed group membership are reconciled automatically.
 - If a controller is temporarily unreachable, its last-known fixtures and group memberships are retained until a later successful scan.
@@ -115,7 +117,7 @@ WAC automation types are handled as follows:
 | WAC automation type | Type code | Integration behavior |
 | --- | ---: | --- |
 | Standard | 1 | Activates the automation and optimistically applies its configured group and fixture states. |
-| Occupancy | 2 | Activates the automation; the resulting fixture states are picked up by normal 60-second polling. |
+| Occupancy | 2 | Activates the automation; the resulting fixture states are picked up by normal fixture-state polling. |
 | Daylight | 3 | Activates the automation; the resulting fixture states are picked up by normal 60-second polling. |
 
 Unit tests cover standard automation behavior, including fixture actions, group actions, and group/fixture precedence, as well as conditional automation handling. Conditional outcomes are not predicted or immediately polled; normal state polling reconciles them. The optional delayed read is reserved for communication failures.
