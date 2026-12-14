@@ -781,3 +781,101 @@ async def test_manual_controller_refresh_updates_diagnostics_and_fixture_states(
     assert other_key in published
     assert set(coordinator._fixture_keys) == {other_key, old_key, (mac, 3)}
     assert coordinator.controller_errors[mac] is None
+
+async def test_delayed_fixture_refresh_updates_state_after_five_seconds(
+    hass, entry, monkeypatch
+):
+    """The scheduled reconciliation reads and publishes the controller's state."""
+    import custom_components.wac_lighting.coordinator as coordinator_module
+
+    sleep = AsyncMock()
+    monkeypatch.setattr(coordinator_module.asyncio, "sleep", sleep)
+    coordinator = WACDataUpdateCoordinator(hass, entry)
+    mac = "00:11:22:33:44:55"
+    key = (mac, 4)
+    coordinator._fixture_keys = [key]
+    coordinator._fixture_versions[key] = 3
+    coordinator.data = {key: {"addr": 4, "state": {"status": True}}}
+    coordinator.apis[mac].read_fixture = AsyncMock(
+        return_value={"addr": 4, "state": {"status": False, "level": 0}}
+    )
+    coordinator.async_set_updated_data = MagicMock()
+    scheduled = []
+    coordinator.hass.async_create_task = MagicMock(
+        side_effect=lambda coroutine: scheduled.append(coroutine)
+    )
+
+    coordinator._schedule_fixture_refresh({key}, "fixture control 4")
+
+    assert len(scheduled) == 1
+    await scheduled[0]
+
+    sleep.assert_awaited_once_with(5)
+    coordinator.apis[mac].read_fixture.assert_awaited_once_with(4)
+    published = coordinator.async_set_updated_data.call_args.args[0]
+    assert published[key]["state"] == {"status": False, "level": 0}
+    assert published[key]["controller_mac"] == mac
+
+
+async def test_delayed_fixture_refresh_skips_stale_and_failed_reads(
+    hass, entry, monkeypatch
+):
+    """A newer command wins, and a failed read does not publish partial data."""
+    import custom_components.wac_lighting.coordinator as coordinator_module
+
+    monkeypatch.setattr(coordinator_module.asyncio, "sleep", AsyncMock())
+    coordinator = WACDataUpdateCoordinator(hass, entry)
+    mac = "00:11:22:33:44:55"
+    stale_key = (mac, 1)
+    failed_key = (mac, 2)
+    coordinator._fixture_keys = [stale_key, failed_key]
+    coordinator._fixture_versions.update({stale_key: 1, failed_key: 2})
+    coordinator.data = {
+        stale_key: {"addr": 1, "state": {"status": True}},
+        failed_key: {"addr": 2, "state": {"status": True}},
+    }
+    coordinator.apis[mac].read_fixture = AsyncMock(side_effect=[
+        {"addr": 1, "state": {"status": False}},
+        HomeAssistantError("controller unavailable"),
+    ])
+    coordinator.async_set_updated_data = MagicMock()
+    scheduled = []
+    coordinator.hass.async_create_task = MagicMock(
+        side_effect=lambda coroutine: scheduled.append(coroutine)
+    )
+
+    coordinator._schedule_fixture_refresh(
+        {stale_key, failed_key}, "group control 8"
+    )
+    coordinator._fixture_versions[stale_key] += 1
+    await scheduled[0]
+
+    assert coordinator.apis[mac].read_fixture.await_count == 1
+    coordinator.apis[mac].read_fixture.assert_awaited_once_with(2)
+    coordinator.async_set_updated_data.assert_not_called()
+
+
+async def test_delayed_fixture_refresh_ignores_removed_fixtures(hass, entry):
+    """Do not schedule a refresh when none of the requested fixtures remain."""
+    coordinator = WACDataUpdateCoordinator(hass, entry)
+    key = ("00:11:22:33:44:55", 9)
+    coordinator._fixture_keys = []
+    coordinator.hass.async_create_task = MagicMock()
+
+    coordinator._schedule_fixture_refresh({key}, "fixture control 9")
+
+    coordinator.hass.async_create_task.assert_not_called()
+
+
+async def test_optimistic_state_helper_handles_empty_and_unknown_fixtures(hass, entry):
+    coordinator = WACDataUpdateCoordinator(hass, entry)
+    key = ("00:11:22:33:44:55", 1)
+    coordinator.data = {key: {"addr": 1, "state": {"status": False}}}
+    coordinator.async_set_updated_data = MagicMock()
+
+    coordinator._async_apply_optimistic_states({})
+    coordinator._async_apply_optimistic_states({
+        ("00:11:22:33:44:55", 99): {"status": True}
+    })
+
+    coordinator.async_set_updated_data.assert_not_called()
