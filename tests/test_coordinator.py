@@ -684,8 +684,8 @@ async def test_standard_fixture_automation_applies_large_fixture_address(hass, e
     assert published[key]["state"] == fixture_state
 
 
-async def test_all_off_builtin_group_refreshes_actual_fixture_states(hass, entry):
-    """Group 255 is not in normal group inventory; verify by reading fixtures."""
+async def test_all_off_builtin_group_schedules_delayed_fixture_refresh(hass, entry):
+    """Group 255 is unknown locally, so reconcile all controller fixtures later."""
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
     keys = [(mac, 1), (mac, 2)]
@@ -705,17 +705,16 @@ async def test_all_off_builtin_group_refreshes_actual_fixture_states(hass, entry
         }
     }
     coordinator.apis[mac].control_automation = AsyncMock(return_value={"result": "0"})
-    coordinator.apis[mac].read_fixture = AsyncMock(side_effect=[
-        {"addr": 1, "state": {"status": False}},
-        {"addr": 2, "state": {"status": False}},
-    ])
+    coordinator.apis[mac].read_fixture = AsyncMock()
+    coordinator._schedule_fixture_refresh = MagicMock()
     coordinator.async_set_updated_data = MagicMock()
 
     await coordinator.async_activate_automation(255)
 
-    assert [call.args[0] for call in coordinator.apis[mac].read_fixture.await_args_list] == [1, 2]
-    published = coordinator.async_set_updated_data.call_args.args[0]
-    assert all(published[key]["state"]["status"] is False for key in keys)
+    coordinator.apis[mac].read_fixture.assert_not_called()
+    coordinator._schedule_fixture_refresh.assert_called_once_with(
+        set(keys), "automation 255"
+    )
 
 
 async def test_standard_automation_fixture_overrides_group_state(hass, entry):
