@@ -20,13 +20,6 @@ An unofficial local integration for WAC Lighting ColorScaping controllers.
 
 After the custom repository is added, HACS manages updates for the integration.
 
-### Manual installation (alternative)
-
-1. Download or clone this repository.
-2. Copy the `custom_components/wac_lighting` folder into your Home Assistant `/config/custom_components/` directory. The resulting path should be `/config/custom_components/wac_lighting/`.
-3. Restart Home Assistant.
-4. Go to **Settings → Devices & services → Add integration** and search for **WAC Lighting**.
-
 ### Add a controller
 
 You can add a controller in either of two ways:
