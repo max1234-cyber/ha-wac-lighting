@@ -344,9 +344,6 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class WACLightingOptionsFlow(config_entries.OptionsFlow):
     """Manage polling settings for an existing WAC location."""
 
-    def __init__(self, config_entry) -> None:
-        self.config_entry = config_entry
-
     async def async_step_init(self, user_input=None):
         """Configure the regular fixture-state polling interval."""
         if user_input is not None:
