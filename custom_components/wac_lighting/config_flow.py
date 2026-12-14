@@ -98,6 +98,22 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             )
                     await self.async_set_unique_id(mac)
                     self._abort_if_unique_id_configured()
+                    # A controller can belong to only one logical location.
+                    # Config entries are keyed by location ID, so the
+                    # controller MAC must be checked across all locations.
+                    for entry in self._async_current_entries():
+                        if (
+                            str(entry.data.get(CONF_LOCATION_ID, "")) != location_id
+                            and any(
+                                item["mac"] == mac
+                                for item in _normalise_controller_data(
+                                    entry.data.get(CONF_CONTROLLERS, [])
+                                )
+                            )
+                        ):
+                            return self.async_abort(
+                                reason="controller_already_configured"
+                            )
                     existing_location = next(
                         (
                             entry for entry in self._async_current_entries()
