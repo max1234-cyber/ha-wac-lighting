@@ -278,7 +278,7 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def _async_read_device_info(
         self, host: str, port: int
     ) -> dict[str, Any]:
-        """Query the controller metadata endpoint after user initiation."""
+        """Query controller metadata during setup or discovery."""
         api = WACApi(async_get_clientsession(self.hass), host, port)
         return await api.read_device_info()
 
