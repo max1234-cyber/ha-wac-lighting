@@ -199,7 +199,10 @@ class WACApi:
 
     async def control_automation(self, address: int) -> dict[str, Any]:
         """Activate one WAC automation."""
-        return await self.post("/automation", {"action": 4, "addr": address}, allow_communication_error=True)
+        return await self.post(
+            "/automation", {"action": 4, "addr": address},
+            allow_communication_error=True,
+        )
 
     async def control_fixture(self, address: int, state: dict[str, Any]) -> dict[str, Any]:
         """Control one fixture."""
