@@ -222,10 +222,20 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
     def __init__(self, hass: HomeAssistant, entry) -> None:
         self.location_id = str(entry.data[CONF_LOCATION_ID])
         self.poll_after_communication_failure = bool(
-            entry.data.get(CONF_POLL_AFTER_COMMUNICATION_FAILURE, False)
+            entry.options.get(
+                CONF_POLL_AFTER_COMMUNICATION_FAILURE,
+                entry.data.get(CONF_POLL_AFTER_COMMUNICATION_FAILURE, False),
+            )
         )
         self.poll_delay = max(
-            1, min(3600, int(entry.data.get(CONF_POLL_DELAY, DEFAULT_POLL_DELAY)))
+            1,
+            min(
+                3600,
+                int(entry.options.get(
+                    CONF_POLL_DELAY,
+                    entry.data.get(CONF_POLL_DELAY, DEFAULT_POLL_DELAY),
+                )),
+            ),
         )
         self.fixture_poll_interval = max(
             5,
