@@ -29,8 +29,6 @@ You can add a controller in either of two ways:
 
 After you confirm a discovered controller—or submit the manual connection details—the integration queries the controller's `/device` endpoint. It uses the returned `staMac` as the controller identity, `locationId` to associate controllers belonging to the same installation, and `deviceName` as the suggested Home Assistant device name. You can edit the name and select an area during setup.
 
-Discovery itself does not make an HTTP request to the discovered address. The controller is queried only after you choose to configure it.
-
 To add another controller, repeat the process. If it reports the same `locationId`, it is added to the existing location. A different `locationId` creates a separate location.
 
 ## 2. Features
