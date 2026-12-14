@@ -10,7 +10,10 @@ from aiohttp import ClientError
 from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.wac_lighting.const import CONF_CONTROLLERS, CONF_LOCATION_ID, DOMAIN
+from custom_components.wac_lighting.const import (
+    CONF_CONTROLLERS, CONF_LOCATION_ID, CONF_POLL_AFTER_COMMUNICATION_FAILURE,
+    CONF_POLL_DELAY, DOMAIN,
+)
 from custom_components.wac_lighting.coordinator import WACApi, WACDataUpdateCoordinator
 
 
@@ -443,7 +446,7 @@ async def test_standard_automation_optimistically_updates_fixture_and_group_memb
     coordinator.apis[mac].control_automation.assert_awaited_once_with(4)
 
 
-async def test_conditional_automation_schedules_delayed_refresh(hass, entry):
+async def test_conditional_automation_uses_regular_polling_after_success(hass, entry):
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
     key = (mac, 1)
@@ -465,9 +468,7 @@ async def test_conditional_automation_schedules_delayed_refresh(hass, entry):
     await coordinator.async_activate_automation(5)
 
     coordinator.apis[mac].read_fixture.assert_not_called()
-    coordinator._schedule_fixture_refresh.assert_called_once_with(
-        {key}, "automation 5"
-    )
+    coordinator._schedule_fixture_refresh.assert_not_called()
 
 
 async def test_list_automations_preserves_real_wac_standard_definitions(session):
@@ -684,8 +685,8 @@ async def test_standard_fixture_automation_applies_large_fixture_address(hass, e
     assert published[key]["state"] == fixture_state
 
 
-async def test_all_off_builtin_group_schedules_delayed_fixture_refresh(hass, entry):
-    """Group 255 is unknown locally, so reconcile all controller fixtures later."""
+async def test_all_off_builtin_group_relies_on_regular_polling(hass, entry):
+    """Group 255 is unknown locally, so normal polling reconciles its outcome."""
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
     keys = [(mac, 1), (mac, 2)]
@@ -712,9 +713,7 @@ async def test_all_off_builtin_group_schedules_delayed_fixture_refresh(hass, ent
     await coordinator.async_activate_automation(255)
 
     coordinator.apis[mac].read_fixture.assert_not_called()
-    coordinator._schedule_fixture_refresh.assert_called_once_with(
-        set(keys), "automation 255"
-    )
+    coordinator._schedule_fixture_refresh.assert_not_called()
 
 
 async def test_standard_automation_fixture_overrides_group_state(hass, entry):
@@ -790,6 +789,8 @@ async def test_delayed_fixture_refresh_updates_state_after_five_seconds(
 
     sleep = AsyncMock()
     monkeypatch.setattr(coordinator_module.asyncio, "sleep", sleep)
+    entry.data[CONF_POLL_AFTER_COMMUNICATION_FAILURE] = True
+    entry.data[CONF_POLL_DELAY] = 17
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
     key = (mac, 4)
@@ -810,7 +811,7 @@ async def test_delayed_fixture_refresh_updates_state_after_five_seconds(
     assert len(scheduled) == 1
     await scheduled[0]
 
-    sleep.assert_awaited_once_with(5)
+    sleep.assert_awaited_once_with(17)
     coordinator.apis[mac].read_fixture.assert_awaited_once_with(4)
     published = coordinator.async_set_updated_data.call_args.args[0]
     assert published[key]["state"] == {"status": False, "level": 0}
@@ -824,6 +825,7 @@ async def test_delayed_fixture_refresh_skips_stale_and_failed_reads(
     import custom_components.wac_lighting.coordinator as coordinator_module
 
     monkeypatch.setattr(coordinator_module.asyncio, "sleep", AsyncMock())
+    entry.data[CONF_POLL_AFTER_COMMUNICATION_FAILURE] = True
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
     stale_key = (mac, 1)
@@ -857,6 +859,7 @@ async def test_delayed_fixture_refresh_skips_stale_and_failed_reads(
 
 async def test_delayed_fixture_refresh_ignores_removed_fixtures(hass, entry):
     """Do not schedule a refresh when none of the requested fixtures remain."""
+    entry.data[CONF_POLL_AFTER_COMMUNICATION_FAILURE] = True
     coordinator = WACDataUpdateCoordinator(hass, entry)
     key = ("00:11:22:33:44:55", 9)
     coordinator._fixture_keys = []
