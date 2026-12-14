@@ -528,8 +528,10 @@ async def test_options_flow_defaults_to_current_fixture_poll_interval(hass):
         },
         version=1,
     )
-    flow = WACLightingOptionsFlow(entry)
+    entry.add_to_hass(hass)
+    flow = WACLightingOptionsFlow()
     flow.hass = hass
+    flow.handler = entry.entry_id
 
     result = await flow.async_step_init()
 
@@ -553,8 +555,10 @@ async def test_options_flow_saves_fixture_poll_interval(hass):
         data={CONF_LOCATION_ID: "loc-1", CONF_CONTROLLERS: []},
         version=1,
     )
-    flow = WACLightingOptionsFlow(entry)
+    entry.add_to_hass(hass)
+    flow = WACLightingOptionsFlow()
     flow.hass = hass
+    flow.handler = entry.entry_id
 
     result = await flow.async_step_init({CONF_FIXTURE_POLL_INTERVAL: 45})
 
