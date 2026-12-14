@@ -244,7 +244,7 @@ async def test_controller_cannot_be_added_to_another_location(hass):
             "result": 0, "locationId": "loc-2",
             "staMac": "02:00:00:00:00:01",
         }),
-    ):
+    ), patch.object(flow, "_async_current_entries", return_value=[existing]):
         result = await flow.async_step_user({CONF_HOST: "192.0.2.10", CONF_PORT: 80})
 
     assert result["type"] is FlowResultType.ABORT
@@ -544,13 +544,14 @@ async def test_options_flow_defaults_to_current_fixture_poll_interval(hass):
 
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "init"
-    schema = result["data_schema"].schema
-    interval_key = next(key for key in schema if key.schema == CONF_FIXTURE_POLL_INTERVAL)
-    poll_key = next(key for key in schema if key.schema == CONF_POLL_AFTER_COMMUNICATION_FAILURE)
-    delay_key = next(key for key in schema if key.schema == CONF_POLL_DELAY)
-    assert interval_key.default() == 90
-    assert poll_key.default() is False
-    assert delay_key.default() == 30
+    schema = result["data_schema"]
+    markers = schema.schema
+    interval_key = next(key for key in markers if key.schema == CONF_FIXTURE_POLL_INTERVAL)
+    poll_key = next(key for key in markers if key.schema == CONF_POLL_AFTER_COMMUNICATION_FAILURE)
+    delay_key = next(key for key in markers if key.schema == CONF_POLL_DELAY)
+    assert interval_key.default == 90
+    assert poll_key.default is False
+    assert delay_key.default == 30
     assert schema({
         CONF_POLL_AFTER_COMMUNICATION_FAILURE: True,
         CONF_POLL_DELAY: 90,
