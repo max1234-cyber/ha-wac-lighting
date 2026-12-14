@@ -225,6 +225,54 @@ async def test_control_fixture_uses_state_from_control_response(hass, entry):
     assert coordinator.async_set_updated_data.call_args.args[0][(mac, 4)]["state"]["status"]
 
 
+async def test_control_error_reconciles_actual_fixture_state(hass, entry):
+    coordinator = WACDataUpdateCoordinator(hass, entry)
+    mac = "00:11:22:33:44:55"
+    key = (mac, 4)
+    coordinator.data = {key: {"addr": 4, "state": {"status": False}}}
+    coordinator.apis[mac].control_fixture = AsyncMock(
+        side_effect=HomeAssistantError("WAC API action failed")
+    )
+    coordinator.apis[mac].read_fixture = AsyncMock(
+        return_value={"addr": 4, "state": {"status": True, "red": 20, "green": 40, "blue": 60}}
+    )
+    coordinator.async_set_updated_data = MagicMock()
+
+    await coordinator.async_control_fixture(mac, 4, {"status": True})
+
+    coordinator.apis[mac].read_fixture.assert_awaited_once_with(4)
+    assert coordinator.async_set_updated_data.call_args.args[0][key]["state"] == {
+        "status": True, "red": 20, "green": 40, "blue": 60
+    }
+
+
+async def test_group_control_error_refreshes_member_states(hass, entry):
+    coordinator = WACDataUpdateCoordinator(hass, entry)
+    mac = "00:11:22:33:44:55"
+    keys = [(mac, 1), (mac, 2)]
+    coordinator.data = {
+        key: {"addr": key[1], "state": {"status": False}} for key in keys
+    }
+    coordinator.groups = {
+        8: {"addr": 8, "members": keys, "controllers": {mac}}
+    }
+    coordinator.apis[mac].control_group = AsyncMock(
+        side_effect=HomeAssistantError("WAC API action failed")
+    )
+    coordinator.apis[mac].read_fixture = AsyncMock(side_effect=[
+        {"addr": 1, "state": {"status": True, "level": 8000}},
+        {"addr": 2, "state": {"status": False, "level": 0}},
+    ])
+    coordinator.async_set_updated_data = MagicMock()
+
+    await coordinator.async_control_group(8, {"status": True})
+
+    assert coordinator.apis[mac].read_fixture.await_count == 2
+    published = coordinator.async_set_updated_data.call_args.args[0]
+    assert published[keys[0]]["state"] == {"status": True, "level": 8000}
+    assert published[keys[1]]["state"] == {"status": False, "level": 0}
+
+
 async def test_control_falls_back_to_single_fixture_query(hass, entry):
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
