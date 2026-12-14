@@ -98,27 +98,51 @@ class WACLightingConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             )
                     await self.async_set_unique_id(mac)
                     self._abort_if_unique_id_configured()
-                    return await self._async_add_controller(
-                        location_id, mac, host, port, info,
-                        bool(user_input.get(CONF_POLL_AFTER_COMMUNICATION_FAILURE, False)),
-                        int(user_input.get(CONF_POLL_DELAY, DEFAULT_POLL_DELAY)),
-                        int(user_input.get(CONF_FIXTURE_POLL_INTERVAL, DEFAULT_FIXTURE_POLL_INTERVAL)),
+                    existing_location = next(
+                        (
+                            entry for entry in self._async_current_entries()
+                            if str(entry.data.get(CONF_LOCATION_ID, "")) == location_id
+                        ),
+                        None,
                     )
+                    if existing_location is not None:
+                        # A controller added to an existing location inherits
+                        # that location's options; do not ask for them again.
+                        return await self._async_add_controller(
+                            location_id, mac, host, port, info
+                        )
+
+                    device_name = str(info.get("deviceName") or "").strip()
+                    if not device_name:
+                        device_name = f"WAC Controller {mac[-5:].replace(':', '')}"
+                    location_name = location_id
+                    location_device = dr.async_get(self.hass).async_get_device(
+                        {(DOMAIN, f"location_{location_id}")}
+                    )
+                    if location_device is not None:
+                        location_name = (
+                            location_device.name_by_user
+                            or location_device.name
+                            or location_id
+                        )
+                    self._discovery = {
+                        CONF_HOST: host,
+                        CONF_PORT: port,
+                        "info": info,
+                        "location_id": location_id,
+                        "mac": mac,
+                        "device_name": device_name,
+                        "location_name": location_name,
+                        "is_new_location": True,
+                    }
+                    self.async_update_title_placeholders({"name": device_name})
+                    return self._async_show_discovery_confirmation()
 
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema({
                 vol.Required(CONF_HOST): str,
                 vol.Optional(CONF_PORT, default=DEFAULT_PORT): int,
-                vol.Optional(
-                    CONF_POLL_AFTER_COMMUNICATION_FAILURE, default=False
-                ): bool,
-                vol.Optional(
-                    CONF_POLL_DELAY, default=DEFAULT_POLL_DELAY
-                ): vol.All(int, vol.Range(min=1, max=3600)),
-                vol.Optional(
-                    CONF_FIXTURE_POLL_INTERVAL, default=DEFAULT_FIXTURE_POLL_INTERVAL
-                ): vol.All(int, vol.Range(min=5, max=3600)),
             }),
             errors=errors,
         )
