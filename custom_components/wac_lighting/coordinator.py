@@ -592,9 +592,8 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
             _LOGGER.warning(
                 "WAC fixture control %s on %s returned an error; "
                 "poll-after-failure is %s (delay %ss): %s",
-                self.poll_after_communication_failure,
-                self.poll_delay,
-                address, mac, err,
+                address, mac, self.poll_after_communication_failure,
+                self.poll_delay, err,
             )
             self._schedule_fixture_refresh({key}, f"fixture control {address}")
             return
