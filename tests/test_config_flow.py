@@ -82,7 +82,7 @@ async def test_manual_setup_creates_location_with_minimal_controller_data(hass):
     }
 
 
-async def test_setup_form_only_requests_host_and_port(hass):
+async def test_setup_form_includes_optional_recovery_settings(hass):
     flow = await _start_flow(hass)
     result = await flow.async_step_user()
     assert result["type"] is FlowResultType.FORM
@@ -260,7 +260,10 @@ async def test_zeroconf_discovery_queries_once_and_uses_cached_details(hass):
         discovered = await flow.async_step_zeroconf(discovery)
         assert discovered["type"] is FlowResultType.FORM
         assert discovered["step_id"] == "confirm"
-        assert flow.context["title_placeholders"] == {"name": "WAC_CS_00_00_01"}
+        assert {key.schema for key in discovered["data_schema"].schema} == {
+            CONF_POLL_AFTER_COMMUNICATION_FAILURE, CONF_POLL_DELAY
+        }
+        assert flow.context["title_placeholders" == {"name": "WAC_CS_00_00_01"}
         assert discovered["description_placeholders"] == {
             "name": "WAC_CS_00_00_01",
             "location": "loc-1",
