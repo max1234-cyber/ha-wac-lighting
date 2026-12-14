@@ -545,10 +545,6 @@ async def test_options_flow_defaults_to_current_fixture_poll_interval(hass):
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "init"
     schema = result["data_schema"]
-    markers = schema.schema
-    interval_key = next(key for key in markers if key.schema == CONF_FIXTURE_POLL_INTERVAL)
-    poll_key = next(key for key in markers if key.schema == CONF_POLL_AFTER_COMMUNICATION_FAILURE)
-    delay_key = next(key for key in markers if key.schema == CONF_POLL_DELAY)
     defaults = schema({})
     assert defaults[CONF_FIXTURE_POLL_INTERVAL] == 90
     assert defaults[CONF_POLL_AFTER_COMMUNICATION_FAILURE] is False
