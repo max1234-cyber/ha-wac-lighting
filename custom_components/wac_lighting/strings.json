@@ -25,7 +25,7 @@
         }
       },
       "user": {
-        "description": "Enter the controller's IP address or hostname. Its location ID and hardware identity are read automatically from the controller.",
+        "description": "Enter the controller's IP address or hostname. Its location ID and hardware identity are read automatically from the controller. Commands use optimistic fire-and-forget updates by default; enable the optional delayed controller poll below if you want a recovery read after communication failures.",
         "data": {
           "host": "IP address or hostname",
           "port": "Port",
