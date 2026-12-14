@@ -21,7 +21,8 @@
         "description": "Controller: {name}\\nWAC location: {location}\\n\\nAdd this controller to Home Assistant?\\n\\nCommands wait for the controller response. Return code 0 or -6 updates Home Assistant to the requested state. You can optionally enable a delayed controller poll when the response is -6.",
         "data": {
           "poll_after_communication_failure": "Poll controller after communication failure",
-          "poll_delay": "Wait before repolling (seconds)"
+          "poll_delay": "Wait before repolling (seconds)",
+          "fixture_poll_interval": "Light fixture polling frequency (seconds)"
         }
       },
       "user": {
@@ -30,9 +31,19 @@
           "host": "IP address or hostname",
           "port": "Port",
           "poll_after_communication_failure": "Poll controller after communication failure",
-          "poll_delay": "Wait before repolling (seconds)"
+          "poll_delay": "Wait before repolling (seconds)",
+          "fixture_poll_interval": "Light fixture polling frequency (seconds)"
         },
         "title": "Add WAC controller"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "fixture_poll_interval": "Light fixture polling frequency (seconds)"
+        }
       }
     }
   }
