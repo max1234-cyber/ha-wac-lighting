@@ -581,11 +581,24 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
     async def async_control_fixture(
         self, mac: str, address: int, state: dict[str, Any]
     ) -> None:
-        """Optimistically control one fixture; optionally reconcile communication errors."""
+        """Publish the requested state and send the command in the background."""
         key = (mac, address)
-        self._fixture_versions[key] = self._fixture_versions.get(key, 0) + 1
+        version = self._fixture_versions.get(key, 0) + 1
+        self._fixture_versions[key] = version
         self._async_apply_optimistic_states({key: state})
+        self.hass.async_create_task(
+            self._async_send_fixture_control(mac, address, state, key, version)
+        )
 
+    async def _async_send_fixture_control(
+        self,
+        mac: str,
+        address: int,
+        state: dict[str, Any],
+        key: FixtureKey,
+        version: int,
+    ) -> None:
+        """Send a fixture command and handle its response without blocking HA."""
         try:
             response = await self.apis[mac].control_fixture(address, state)
         except HomeAssistantError as err:
@@ -595,9 +608,13 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 address, mac, self.poll_after_communication_failure,
                 self.poll_delay, err,
             )
-            self._schedule_fixture_refresh({key}, f"fixture control {address}")
+            if self._fixture_versions.get(key, 0) == version:
+                self._schedule_fixture_refresh({key}, f"fixture control {address}")
             return
 
+        # A later command always wins over an older background response.
+        if self._fixture_versions.get(key, 0) != version:
+            return
         returned_state = response.get("state")
         if isinstance(returned_state, dict):
             updated = dict(self.data or {})
@@ -609,7 +626,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
             self.async_set_updated_data(updated)
 
     async def async_activate_automation(self, address: int) -> None:
-        """Activate an automation with optimistic states and optional error recovery."""
+        """Publish known automation states and activate controllers in background."""
         automation = self.automations.get(address)
         if automation is None:
             raise HomeAssistantError(f"Unknown WAC automation {address}")
@@ -689,12 +706,29 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 )
 
         affected = set(desired) | requires_refresh
+        versions: dict[FixtureKey, int] = {}
         for key in affected:
-            self._fixture_versions[key] = self._fixture_versions.get(key, 0) + 1
+            version = self._fixture_versions.get(key, 0) + 1
+            self._fixture_versions[key] = version
+            versions[key] = version
 
-        # Publish all known fixture/group outcomes before waiting for slow controllers.
+        # Publish all known fixture/group outcomes before scheduling slow I/O.
         self._async_apply_optimistic_states(desired)
+        self.hass.async_create_task(
+            self._async_send_automation(
+                address, controllers, affected, versions, dynamic_controllers
+            )
+        )
 
+    async def _async_send_automation(
+        self,
+        address: int,
+        controllers: list[str],
+        affected: set[FixtureKey],
+        versions: dict[FixtureKey, int],
+        dynamic_controllers: set[str],
+    ) -> None:
+        """Activate an automation in the background and optionally reconcile errors."""
         failed_controllers: set[str] = set()
 
         async def activate_controller(mac: str) -> None:
@@ -711,33 +745,46 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
 
         await asyncio.gather(*(activate_controller(mac) for mac in controllers))
 
-        # Conditional automation outcomes are reconciled by normal polling;
-        # the optional delayed read is reserved for command communication errors.
-        refresh_keys: set[FixtureKey] = set()
-        for mac in failed_controllers:
-            refresh_keys.update(key for key in affected if key[0] == mac)
-            if mac in dynamic_controllers:
-                refresh_keys.update(
-                    key for key in self._fixture_keys if key[0] == mac
-                )
+        # Conditional outcomes are reconciled by normal polling. The optional
+        # delayed read is reserved for command communication failures.
+        refresh_keys = {
+            key for key in affected
+            if key[0] in failed_controllers
+            and self._fixture_versions.get(key, 0) == versions[key]
+        }
         if refresh_keys:
             self._schedule_fixture_refresh(
                 refresh_keys, f"automation {address}"
             )
 
     async def async_control_group(self, address: int, state: dict[str, Any]) -> None:
-        """Optimistically control a group with optional communication-error recovery."""
+        """Publish group state and send commands in the background."""
         group = self.groups.get(address)
         if group is None:
             raise HomeAssistantError(f"Unknown WAC group {address}")
         members: list[FixtureKey] = group["members"]
+        versions: dict[FixtureKey, int] = {}
         for key in members:
-            self._fixture_versions[key] = self._fixture_versions.get(key, 0) + 1
+            version = self._fixture_versions.get(key, 0) + 1
+            self._fixture_versions[key] = version
+            versions[key] = version
 
         # Updating the underlying fixtures also updates the aggregate group entity.
         self._async_apply_optimistic_states({key: state for key in members})
-
         controllers = sorted(group["controllers"])
+        self.hass.async_create_task(
+            self._async_send_group_control(address, state, members, controllers, versions)
+        )
+
+    async def _async_send_group_control(
+        self,
+        address: int,
+        state: dict[str, Any],
+        members: list[FixtureKey],
+        controllers: list[str],
+        versions: dict[FixtureKey, int],
+    ) -> None:
+        """Send group commands in the background and optionally reconcile errors."""
         failed_controllers: set[str] = set()
 
         async def control_controller(mac: str) -> None:
@@ -753,8 +800,12 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 )
 
         await asyncio.gather(*(control_controller(mac) for mac in controllers))
-        if failed_controllers:
+        refresh_keys = {
+            key for key in members
+            if key[0] in failed_controllers
+            and self._fixture_versions.get(key, 0) == versions[key]
+        }
+        if refresh_keys:
             self._schedule_fixture_refresh(
-                {key for key in members if key[0] in failed_controllers},
-                f"group control {address}",
+                refresh_keys, f"group control {address}"
             )
