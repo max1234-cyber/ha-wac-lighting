@@ -17,7 +17,9 @@ from .const import (
     CONF_LOCATION_ID,
     CONF_POLL_AFTER_COMMUNICATION_FAILURE,
     CONF_POLL_DELAY,
+    CONF_FIXTURE_POLL_INTERVAL,
     DEFAULT_POLL_DELAY,
+    DEFAULT_FIXTURE_POLL_INTERVAL,
     DOMAIN,
 )
 
@@ -225,6 +227,18 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
         self.poll_delay = max(
             1, min(3600, int(entry.data.get(CONF_POLL_DELAY, DEFAULT_POLL_DELAY)))
         )
+        self.fixture_poll_interval = max(
+            5,
+            min(
+                3600,
+                int(entry.options.get(
+                    CONF_FIXTURE_POLL_INTERVAL,
+                    entry.data.get(
+                        CONF_FIXTURE_POLL_INTERVAL, DEFAULT_FIXTURE_POLL_INTERVAL
+                    ),
+                )),
+            ),
+        )
         self.controllers: dict[str, dict[str, Any]] = {
             item["mac"]: dict(item) for item in entry.data[CONF_CONTROLLERS]
         }
@@ -247,7 +261,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
         self._fixture_versions: dict[FixtureKey, int] = {}
         super().__init__(
             hass, _LOGGER, name=f"{DOMAIN}_{self.location_id}",
-            update_interval=timedelta(seconds=60),
+            update_interval=timedelta(seconds=self.fixture_poll_interval),
         )
 
     async def async_refresh_inventory(self) -> None:
