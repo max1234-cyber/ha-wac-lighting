@@ -608,6 +608,21 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                     or self._fixture_versions.get(key, 0) != version
                 ):
                     continue
+                try:
+                    returned_address = int(fixture["addr"])
+                except (KeyError, TypeError, ValueError):
+                    _LOGGER.warning(
+                        "Ignoring invalid WAC fixture response for %s on %s",
+                        fixture_address, mac,
+                    )
+                    continue
+                if returned_address != fixture_address:
+                    _LOGGER.warning(
+                        "Ignoring mismatched WAC fixture response: requested %s "
+                        "on %s but received %s",
+                        fixture_address, mac, returned_address,
+                    )
+                    continue
                 current = dict(updated.get(key, {}))
                 current.update(fixture)
                 current["controller_mac"] = mac
