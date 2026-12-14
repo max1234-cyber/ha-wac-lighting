@@ -895,7 +895,9 @@ async def test_delayed_fixture_refresh_skips_stale_and_failed_reads(
     import custom_components.wac_lighting.coordinator as coordinator_module
 
     monkeypatch.setattr(coordinator_module.asyncio, "sleep", AsyncMock())
-    entry.data[CONF_POLL_AFTER_COMMUNICATION_FAILURE] = True
+    entry = _entry_with_settings(
+        entry, data={CONF_POLL_AFTER_COMMUNICATION_FAILURE: True}
+    )
     coordinator = WACDataUpdateCoordinator(hass, entry)
     mac = "00:11:22:33:44:55"
     stale_key = (mac, 1)
@@ -929,7 +931,9 @@ async def test_delayed_fixture_refresh_skips_stale_and_failed_reads(
 
 async def test_delayed_fixture_refresh_ignores_removed_fixtures(hass, entry):
     """Do not schedule a refresh when none of the requested fixtures remain."""
-    entry.data[CONF_POLL_AFTER_COMMUNICATION_FAILURE] = True
+    entry = _entry_with_settings(
+        entry, data={CONF_POLL_AFTER_COMMUNICATION_FAILURE: True}
+    )
     coordinator = WACDataUpdateCoordinator(hass, entry)
     key = ("00:11:22:33:44:55", 9)
     coordinator._fixture_keys = []
