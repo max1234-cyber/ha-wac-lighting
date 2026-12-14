@@ -557,6 +557,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
         if not states:
             return
         updated = dict(self.data or {})
+        changed = False
         for key, state in states.items():
             if key not in updated:
                 continue
@@ -565,7 +566,9 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
             current_state.update(state)
             current["state"] = current_state
             updated[key] = current
-        self.async_set_updated_data(updated)
+            changed = True
+        if changed:
+            self.async_set_updated_data(updated)
 
     def _schedule_fixture_refresh(
         self, keys: set[FixtureKey], reason: str
@@ -748,6 +751,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 return mac, None, err
 
         results = await asyncio.gather(*(control(mac) for mac in controllers))
+        successful_states: dict[FixtureKey, dict[str, Any]] = {}
         for mac, response, error in results:
             controller_members = [
                 key for key in members
@@ -758,7 +762,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 _LOGGER.warning("WAC group control %s on %s failed: %s", address, mac, error)
                 continue
             assert response is not None
-            self._async_apply_optimistic_states({
+            successful_states.update({
                 key: state for key in controller_members
             })
             if str(response.get("result")) == "-6":
@@ -768,3 +772,4 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 )
             else:
                 self.controller_errors[mac] = None
+        self._async_apply_optimistic_states(successful_states)
