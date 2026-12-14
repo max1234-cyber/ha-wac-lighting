@@ -18,6 +18,8 @@ from custom_components.wac_lighting.config_flow import (
 from custom_components.wac_lighting.const import (
     CONF_CONTROLLERS,
     CONF_LOCATION_ID,
+    CONF_POLL_AFTER_COMMUNICATION_FAILURE,
+    CONF_POLL_DELAY,
     DOMAIN,
 )
 from custom_components.wac_lighting.coordinator import WACApi
@@ -75,6 +77,8 @@ async def test_manual_setup_creates_location_with_minimal_controller_data(hass):
             "port": 80,
             "device_name": "WAC_CS_00_00_01",
         }],
+        CONF_POLL_AFTER_COMMUNICATION_FAILURE: False,
+        CONF_POLL_DELAY: 30,
     }
 
 
@@ -84,7 +88,7 @@ async def test_setup_form_only_requests_host_and_port(hass):
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "user"
     assert {key.schema for key in result["data_schema"].schema} == {
-        CONF_HOST, CONF_PORT
+        CONF_HOST, CONF_PORT, CONF_POLL_AFTER_COMMUNICATION_FAILURE, CONF_POLL_DELAY
     }
 
 
@@ -245,6 +249,8 @@ async def test_zeroconf_discovery_queries_once_and_uses_cached_details(hass):
         assert result["title"] == "loc-1"
         assert flow.unique_id == "loc-1"
         assert result["data"][CONF_CONTROLLERS][0]["device_name"] == "WAC_CS_00_00_01"
+        assert result["data"][CONF_POLL_AFTER_COMMUNICATION_FAILURE] is False
+        assert result["data"][CONF_POLL_DELAY] == 30
         read_device_info.assert_awaited_once()
 
 async def test_zeroconf_adds_second_controller_to_existing_location(hass):
