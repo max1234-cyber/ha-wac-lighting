@@ -1,9 +1,9 @@
-"""Coordinator and local REST API client for WAC Lighting."""
+""""Coordinator and local REST API client for WAC Lighting."""
 from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
