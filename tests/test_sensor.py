@@ -243,9 +243,9 @@ async def test_location_diagnostic_sensors_summarize_controller_health(hass):
 
 async def test_location_group_command_diagnostics(hass):
     coordinator, entry, _controller_info = _coordinator(hass)
-    from datetime import datetime, timezone
+    from datetime import UTC, datetime
 
-    timestamp = datetime.now(timezone.utc)
+    timestamp = datetime.now(UTC)
     coordinator.last_group_command_status = "partial"
     coordinator.last_group_command_at = timestamp
     coordinator.last_group_command_details = {
