@@ -577,7 +577,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
             elif failures:
                 self.controller_status[mac] = "partial"
                 self.controller_errors[mac] = "; ".join(failures)
-            elif successes or not any(key[0] == mac for key in self._fixture_keys):
+            elif successes:
                 self.controller_status[mac] = "online"
                 self.controller_errors[mac] = None
 
