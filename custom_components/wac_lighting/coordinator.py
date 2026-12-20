@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
@@ -831,7 +831,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 self.controller_errors[mac] = None
                 succeeded.append(mac)
         self._async_apply_optimistic_states(successful_states)
-        self.last_group_command_at = datetime.now(timezone.utc)
+        self.last_group_command_at = datetime.now(UTC)
         self.last_group_command_status = (
             "failed" if not succeeded else "partial" if failed else "success"
         )
