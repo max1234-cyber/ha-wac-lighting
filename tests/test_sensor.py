@@ -91,26 +91,28 @@ async def test_metadata_sensor_accepts_alternate_api_key_spelling(hass):
     assert hardware.native_value == "rev-B"
 
 
-async def test_connection_sensor_exposes_full_device_query(hass):
+async def test_connection_sensor_exposes_only_stable_connection_details(hass):
     coordinator, entry, controller = _coordinator(hass)
-    coordinator.controller_info[controller[CONF_MAC]] = {
+    mac = controller[CONF_MAC]
+    coordinator.controller_info[mac] = {
         "deviceName": "Garden controller",
         "signalStrength": -63,
         "firmwareVersion": "01.04.0196",
         "extraDiagnosticField": "reported-by-controller",
     }
+    coordinator.controller_status[mac] = "online"
+    coordinator.controller_errors[mac] = None
 
-    coordinator.controller_status[controller[CONF_MAC]] = "online"
     sensor = WACControllerStatusSensor(
         coordinator, entry, controller, "location-device"
     )
 
     assert sensor.native_value == "online"
-    assert sensor.extra_state_attributes["device_info"]["signalStrength"] == -63
-    assert (
-        sensor.extra_state_attributes["device_info"]["extraDiagnosticField"]
-        == "reported-by-controller"
-    )
+    assert sensor.extra_state_attributes == {
+        "mac_address": mac,
+        "ip_address": "192.0.2.10",
+        "last_error": None,
+    }
 
 
 async def test_communication_counter_sensors_read_device_query_fields(hass):
@@ -216,7 +218,11 @@ async def test_api_counter_sensors_expose_runtime_request_counts(hass):
     status = WACControllerStatusSensor(
         coordinator, entry, controller, "location-device"
     )
-    assert status.extra_state_attributes["last_api_error"] == "SCM communication error"
+    assert "api_requests" not in status.extra_state_attributes
+    assert "api_successes" not in status.extra_state_attributes
+    assert "api_errors" not in status.extra_state_attributes
+    assert "last_api_error" not in status.extra_state_attributes
+    assert "device_info" not in status.extra_state_attributes
 
 
 
