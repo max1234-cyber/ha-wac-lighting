@@ -4,7 +4,7 @@ from __future__ import annotations  # noqa: I001
 import re
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
@@ -19,6 +19,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
     CONF_CONTROLLERS,
+    CONF_DEVICE_NAME,
     CONF_LOCATION_ID,
     CONF_MAC,
     DOMAIN,
@@ -188,7 +189,7 @@ class WACLocationConnectivitySensor(WACLocationDiagnosticSensor):
     @property
     def extra_state_attributes(self) -> dict[str, str]:
         return {
-            self.coordinator.controllers[mac].get("device_name") or mac: status
+            self.coordinator.controllers[mac].get(CONF_DEVICE_NAME) or mac: status
             for mac, status in self.coordinator.controller_status.items()
         }
 
@@ -210,7 +211,7 @@ class WACLocationControllerErrorsSensor(WACLocationDiagnosticSensor):
     @property
     def extra_state_attributes(self) -> dict[str, str]:
         return {
-            self.coordinator.controllers[mac].get("device_name") or mac: error
+            self.coordinator.controllers[mac].get(CONF_DEVICE_NAME) or mac: error
             for mac, error in self.coordinator.controller_errors.items()
             if error
         }
@@ -244,7 +245,6 @@ class WACLocationLastGroupCommandTimeSensor(WACLocationDiagnosticSensor):
     def __init__(self, coordinator, entry) -> None:
         super().__init__(coordinator, entry)
         self._attr_unique_id = f"{self._prefix}_last_group_command_time"
-        from homeassistant.components.sensor import SensorDeviceClass
         self._attr_device_class = SensorDeviceClass.TIMESTAMP
 
     @property
