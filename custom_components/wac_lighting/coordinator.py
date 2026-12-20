@@ -1,9 +1,9 @@
-"""Coordinator and local REST API client for WAC Lighting."""
+""""Coordinator and local REST API client for WAC Lighting."""
 from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
@@ -265,6 +265,12 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
         self.controller_errors: dict[str, str | None] = {
             mac: None for mac in self.controllers
         }
+        self.controller_status: dict[str, str] = {
+            mac: "unknown" for mac in self.controllers
+        }
+        self.last_group_command_status: str | None = None
+        self.last_group_command_at: datetime | None = None
+        self.last_group_command_details: dict[str, Any] = {}
         # Preserve the complete /device response so diagnostics can expose
         # controller-specific fields even when firmware adds new properties.
         self.controller_info: dict[str, dict[str, Any]] = {
@@ -301,6 +307,8 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 _LOGGER.debug(
                     "Could not refresh WAC controller %s metadata: %s", mac, err
                 )
+            fixture_successes = 0
+            fixture_failures = 0
             try:
                 addresses, groups = await asyncio.gather(
                     api.list_fixture_addresses(), api.list_groups()
@@ -348,6 +356,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                     try:
                         fixture = await api.read_fixture(address)
                     except HomeAssistantError as err:
+                        fixture_failures += 1
                         _LOGGER.warning(
                             "Could not read WAC fixture %s on controller %s: %s",
                             address, mac, err,
@@ -376,6 +385,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                         )
                     fixture["controller_mac"] = mac
                     new_fixtures[fixture_key] = fixture
+                    fixture_successes += 1
 
                 for group in groups:
                     try:
@@ -404,10 +414,18 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                         merged["name"] = str(group["name"])
                     merged["members"].extend(normalized_members)
                     merged["controllers"].add(mac)
-                self.controller_errors[mac] = None
+                self.controller_errors[mac] = (
+                    f"{fixture_failures} fixture read(s) failed"
+                    if fixture_failures else None
+                )
+                self.controller_status[mac] = (
+                    "offline" if fixture_failures and not fixture_successes
+                    else "partial" if fixture_failures else "online"
+                )
             except HomeAssistantError as err:
                 failed_controllers.add(mac)
                 self.controller_errors[mac] = str(err)
+                self.controller_status[mac] = "offline"
                 _LOGGER.warning(
                     "Could not load WAC controller %s inventory: %s", mac, err
                 )
@@ -526,13 +544,16 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
         poll_results: dict[FixtureKey, dict[str, Any]] = {}
         poll_versions: dict[FixtureKey, int] = {}
 
+        cycle_results: dict[str, dict[str, Any]] = {
+            mac: {"successes": 0, "failures": []} for mac in self.controllers
+        }
         for key in self._fixture_keys:
             mac, address = key
             version = self._fixture_versions.get(key, 0)
             try:
                 fixture = await self.apis[mac].read_fixture(address)
             except HomeAssistantError as err:
-                self.controller_errors[mac] = str(err)
+                cycle_results[mac]["failures"].append(f"Fixture {address}: {err}")
                 _LOGGER.debug(
                     "WAC state poll failed for fixture %s on %s: %s",
                     address, mac, err,
@@ -545,6 +566,19 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 fixture["controller_mac"] = mac
                 poll_results[key] = fixture
                 poll_versions[key] = version
+                cycle_results[mac]["successes"] += 1
+
+        for mac, result in cycle_results.items():
+            successes = result["successes"]
+            failures = result["failures"]
+            if failures and not successes:
+                self.controller_status[mac] = "offline"
+                self.controller_errors[mac] = "; ".join(failures)
+            elif failures:
+                self.controller_status[mac] = "partial"
+                self.controller_errors[mac] = "; ".join(failures)
+            elif successes:
+                self.controller_status[mac] = "online"
                 self.controller_errors[mac] = None
 
         updated = dict(self.data or {})
@@ -770,6 +804,8 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
 
         results = await asyncio.gather(*(control(mac) for mac in controllers))
         successful_states: dict[FixtureKey, dict[str, Any]] = {}
+        succeeded: list[str] = []
+        failed: dict[str, str] = {}
         for mac, response, error in results:
             controller_members = [
                 key for key in members
@@ -777,6 +813,7 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
             ]
             if error is not None:
                 self.controller_errors[mac] = str(error)
+                failed[mac] = str(error)
                 _LOGGER.warning("WAC group control %s on %s failed: %s", address, mac, error)
                 continue
             assert response is not None
@@ -784,10 +821,25 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 key: state for key in controller_members
             })
             if str(response.get("result")) == "-6":
-                self.controller_errors[mac] = self.apis[mac].last_error
+                message = self.apis[mac].last_error or "SCM communication error"
+                self.controller_errors[mac] = message
+                failed[mac] = message
                 self._schedule_fixture_refresh(
                     set(controller_members), f"group control {address}"
                 )
             else:
                 self.controller_errors[mac] = None
+                succeeded.append(mac)
         self._async_apply_optimistic_states(successful_states)
+        self.last_group_command_at = datetime.now(UTC)
+        self.last_group_command_status = (
+            "failed" if not succeeded else "partial" if failed else "success"
+        )
+        self.last_group_command_details = {
+            "group_address": address,
+            "controllers_succeeded": succeeded,
+            "controllers_failed": failed,
+        }
+        # Publish once more so location diagnostic sensors see the new result
+        # after optimistic fixture state has been applied.
+        self.async_set_updated_data(dict(self.data or {}))

@@ -250,7 +250,7 @@ async def test_group_control_sends_to_each_controller_and_updates_members(hass):
     await hass.async_block_till_done()
     for api in coordinator.apis.values():
         api.control_group.assert_awaited_once_with(9, {"status": True})
-    published = coordinator.async_set_updated_data.call_args.args[0]
+    published = coordinator.async_set_updated_data.call_args_list[0].args[0]
     assert published[(west, 1)]["state"]["status"] is True
     assert published[(east, 2)]["state"]["status"] is True
 
@@ -317,7 +317,9 @@ async def test_group_control_error_schedules_refresh_for_members_when_enabled(ha
     await coordinator.async_control_group(8, {"status": True})
 
     assert all(coordinator.data[key]["state"]["status"] is False for key in keys)
-    coordinator.async_set_updated_data.assert_not_called()
+    published = coordinator.async_set_updated_data.call_args.args[0]
+    assert all(published[key]["state"]["status"] is False for key in keys)
+    assert coordinator.last_group_command_status == "failed"
     coordinator.apis[mac].read_fixture.assert_not_called()
     coordinator._schedule_fixture_refresh.assert_not_called()
 
@@ -1006,7 +1008,7 @@ async def test_group_control_handles_controller_responses_independently(hass):
 
     await coordinator.async_control_group(9, {"status": True})
 
-    published = coordinator.async_set_updated_data.call_args.args[0]
+    published = coordinator.async_set_updated_data.call_args_list[0].args[0]
     assert published[west_key]["state"]["status"] is True
     assert published[east_key]["state"]["status"] is True
     coordinator._schedule_fixture_refresh.assert_called_once_with(

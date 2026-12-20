@@ -4,7 +4,7 @@ from __future__ import annotations  # noqa: I001
 import re
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
@@ -19,6 +19,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
     CONF_CONTROLLERS,
+    CONF_DEVICE_NAME,
     CONF_LOCATION_ID,
     CONF_MAC,
     DOMAIN,
@@ -127,7 +128,12 @@ async def async_setup_entry(
     if location_device is None:
         return
 
-    entities: list[SensorEntity] = []
+    entities: list[SensorEntity] = [
+        WACLocationConnectivitySensor(coordinator, entry),
+        WACLocationControllerErrorsSensor(coordinator, entry),
+        WACLocationLastGroupCommandSensor(coordinator, entry),
+        WACLocationLastGroupCommandTimeSensor(coordinator, entry),
+    ]
     for controller in entry.data[CONF_CONTROLLERS]:
         entities.append(
             WACControllerStatusSensor(
@@ -141,6 +147,109 @@ async def async_setup_entry(
             for field in _METADATA_FIELDS
         )
     async_add_entities(entities)
+
+
+class WACLocationDiagnosticSensor(
+    CoordinatorEntity[WACDataUpdateCoordinator], SensorEntity
+):
+    """Base class for diagnostics attached to the logical WAC location."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator)
+        location_id = str(entry.data[CONF_LOCATION_ID])
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, f"location_{location_id}")},
+        }
+        self._prefix = location_id
+
+
+class WACLocationConnectivitySensor(WACLocationDiagnosticSensor):
+    """Summarize controller connectivity across the location."""
+
+    _attr_name = "Controller connectivity"
+    _attr_icon = "mdi:lan-check"
+
+    def __init__(self, coordinator, entry) -> None:
+        super().__init__(coordinator, entry)
+        self._attr_unique_id = f"{self._prefix}_controller_connectivity"
+
+    @property
+    def native_value(self) -> str:
+        statuses = list(self.coordinator.controller_status.values())
+        online = sum(status == "online" for status in statuses)
+        partial = sum(status == "partial" for status in statuses)
+        total = len(statuses)
+        if partial:
+            return f"{online} online, {partial} partial / {total}"
+        return f"{online} / {total} online"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str]:
+        return {
+            self.coordinator.controllers[mac].get(CONF_DEVICE_NAME) or mac: status
+            for mac, status in self.coordinator.controller_status.items()
+        }
+
+
+class WACLocationControllerErrorsSensor(WACLocationDiagnosticSensor):
+    """Count controllers with current communication errors."""
+
+    _attr_name = "Controllers with communication errors"
+    _attr_icon = "mdi:alert-network"
+
+    def __init__(self, coordinator, entry) -> None:
+        super().__init__(coordinator, entry)
+        self._attr_unique_id = f"{self._prefix}_controller_errors"
+
+    @property
+    def native_value(self) -> int:
+        return sum(bool(error) for error in self.coordinator.controller_errors.values())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str]:
+        return {
+            self.coordinator.controllers[mac].get(CONF_DEVICE_NAME) or mac: error
+            for mac, error in self.coordinator.controller_errors.items()
+            if error
+        }
+
+
+class WACLocationLastGroupCommandSensor(WACLocationDiagnosticSensor):
+    """Report the outcome of the most recent cross-controller group command."""
+
+    _attr_name = "Last group command result"
+    _attr_icon = "mdi:lightbulb-group"
+
+    def __init__(self, coordinator, entry) -> None:
+        super().__init__(coordinator, entry)
+        self._attr_unique_id = f"{self._prefix}_last_group_command_result"
+
+    @property
+    def native_value(self) -> str | None:
+        return self.coordinator.last_group_command_status
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return dict(self.coordinator.last_group_command_details)
+
+
+class WACLocationLastGroupCommandTimeSensor(WACLocationDiagnosticSensor):
+    """Timestamp of the most recent cross-controller group command."""
+
+    _attr_name = "Last group command"
+    _attr_icon = "mdi:clock-outline"
+
+    def __init__(self, coordinator, entry) -> None:
+        super().__init__(coordinator, entry)
+        self._attr_unique_id = f"{self._prefix}_last_group_command_time"
+        self._attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    @property
+    def native_value(self):
+        return self.coordinator.last_group_command_at
 
 
 class WACControllerEntity(CoordinatorEntity[WACDataUpdateCoordinator], SensorEntity):
@@ -176,7 +285,7 @@ class WACControllerEntity(CoordinatorEntity[WACDataUpdateCoordinator], SensorEnt
 
 
 class WACControllerStatusSensor(WACControllerEntity):
-    """Expose controller connection status and the complete /device response."""
+    """Expose controller connection status and concise connection details."""
 
     _attr_icon = "mdi:lan-connect"
     _attr_name = "Connection"
@@ -187,21 +296,16 @@ class WACControllerStatusSensor(WACControllerEntity):
 
     @property
     def native_value(self) -> str:
-        """Return online or offline based on the most recent API request."""
-        return "offline" if self.coordinator.controller_errors.get(self._mac) else "online"
+        """Return the aggregated result of the latest inventory or polling cycle."""
+        return self.coordinator.controller_status.get(self._mac, "unknown")
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Expose useful connection details and all metadata reported by /device."""
+        """Expose only stable connection details and the current communication error."""
         return {
             "mac_address": self._mac,
             "ip_address": self._controller["host"],
             "last_error": self.coordinator.controller_errors.get(self._mac),
-            "device_info": self.coordinator.controller_info.get(self._mac, {}),
-            "api_requests": self.coordinator.apis[self._mac].request_count,
-            "api_successes": self.coordinator.apis[self._mac].request_successes,
-            "api_errors": self.coordinator.apis[self._mac].request_errors,
-            "last_api_error": self.coordinator.apis[self._mac].last_error,
         }
 
 
