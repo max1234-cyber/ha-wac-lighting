@@ -16,6 +16,10 @@ from custom_components.wac_lighting.coordinator import WACDataUpdateCoordinator
 from custom_components.wac_lighting.sensor import (
     WACControllerMetadataSensor,
     WACControllerStatusSensor,
+    WACLocationConnectivitySensor,
+    WACLocationControllerErrorsSensor,
+    WACLocationLastGroupCommandSensor,
+    WACLocationLastGroupCommandTimeSensor,
 )
 
 
@@ -96,6 +100,7 @@ async def test_connection_sensor_exposes_full_device_query(hass):
         "extraDiagnosticField": "reported-by-controller",
     }
 
+    coordinator.controller_status[controller[CONF_MAC]] = "online"
     sensor = WACControllerStatusSensor(
         coordinator, entry, controller, "location-device"
     )
@@ -212,3 +217,40 @@ async def test_api_counter_sensors_expose_runtime_request_counts(hass):
         coordinator, entry, controller, "location-device"
     )
     assert status.extra_state_attributes["last_api_error"] == "SCM communication error"
+
+
+
+async def test_location_diagnostic_sensors_summarize_controller_health(hass):
+    coordinator, entry, controller = _coordinator(hass)
+    mac = controller[CONF_MAC]
+    coordinator.controller_status[mac] = "partial"
+    coordinator.controller_errors[mac] = "Fixture 12: timeout"
+
+    connectivity = WACLocationConnectivitySensor(coordinator, entry)
+    errors = WACLocationControllerErrorsSensor(coordinator, entry)
+
+    assert connectivity.native_value == "0 online, 1 partial / 1"
+    assert connectivity.extra_state_attributes == {"Garden controller": "partial"}
+    assert errors.native_value == 1
+    assert errors.extra_state_attributes == {"Garden controller": "Fixture 12: timeout"}
+
+
+async def test_location_group_command_diagnostics(hass):
+    coordinator, entry, _controller_info = _coordinator(hass)
+    from datetime import datetime, timezone
+
+    timestamp = datetime.now(timezone.utc)
+    coordinator.last_group_command_status = "partial"
+    coordinator.last_group_command_at = timestamp
+    coordinator.last_group_command_details = {
+        "group_address": 4,
+        "controllers_succeeded": ["00:11:22:33:44:55"],
+        "controllers_failed": {},
+    }
+
+    result = WACLocationLastGroupCommandSensor(coordinator, entry)
+    last_command = WACLocationLastGroupCommandTimeSensor(coordinator, entry)
+
+    assert result.native_value == "partial"
+    assert result.extra_state_attributes["group_address"] == 4
+    assert last_command.native_value == timestamp
