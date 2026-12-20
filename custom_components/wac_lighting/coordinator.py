@@ -817,6 +817,9 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
                 _LOGGER.warning("WAC group control %s on %s failed: %s", address, mac, error)
                 continue
             assert response is not None
+            successful_states.update({
+                key: state for key in controller_members
+            })
             if str(response.get("result")) == "-6":
                 message = self.apis[mac].last_error or "SCM communication error"
                 self.controller_errors[mac] = message
@@ -827,9 +830,6 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
             else:
                 self.controller_errors[mac] = None
                 succeeded.append(mac)
-                successful_states.update({
-                    key: state for key in controller_members
-                })
         self._async_apply_optimistic_states(successful_states)
         self.last_group_command_at = datetime.now(timezone.utc)
         self.last_group_command_status = (
@@ -840,3 +840,6 @@ class WACDataUpdateCoordinator(DataUpdateCoordinator[dict[FixtureKey, dict[str, 
             "controllers_succeeded": succeeded,
             "controllers_failed": failed,
         }
+        # Publish once more so location diagnostic sensors see the new result
+        # after optimistic fixture state has been applied.
+        self.async_set_updated_data(dict(self.data or {}))
