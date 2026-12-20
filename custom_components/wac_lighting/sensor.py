@@ -285,7 +285,7 @@ class WACControllerEntity(CoordinatorEntity[WACDataUpdateCoordinator], SensorEnt
 
 
 class WACControllerStatusSensor(WACControllerEntity):
-    """Expose controller connection status and the complete /device response."""
+    """Expose controller connection status and concise connection details."""
 
     _attr_icon = "mdi:lan-connect"
     _attr_name = "Connection"
@@ -301,17 +301,11 @@ class WACControllerStatusSensor(WACControllerEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Expose useful connection details and all metadata reported by /device."""
+        """Expose only stable connection details and the current communication error."""
         return {
             "mac_address": self._mac,
             "ip_address": self._controller["host"],
-            "status": self.coordinator.controller_status.get(self._mac, "unknown"),
             "last_error": self.coordinator.controller_errors.get(self._mac),
-            "device_info": self.coordinator.controller_info.get(self._mac, {}),
-            "api_requests": self.coordinator.apis[self._mac].request_count,
-            "api_successes": self.coordinator.apis[self._mac].request_successes,
-            "api_errors": self.coordinator.apis[self._mac].request_errors,
-            "last_api_error": self.coordinator.apis[self._mac].last_error,
         }
 
 
